@@ -35,7 +35,7 @@ function render() {
   const { restaurant: r, categories, products } = data;
   document.title = `${r.name} | ${BRAND.name}`;
 
-  const featured = products.filter((p) => p.featured);
+  const featured = products.filter((p) => p.featured).slice(0, 4);
   const promos = products.filter((p) => p.promo_price);
   const sections = [];
   if (featured.length) sections.push({ id: 'destaques', name: 'Destaques', featured: true, items: featured });

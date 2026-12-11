@@ -41,9 +41,9 @@ body { background: #fff; }
 .section > h2 { font-size: 21px; letter-spacing: -.3px; margin-bottom: 16px; display: flex; align-items: center; gap: 10px; }
 .section > h2 small { font-size: 13px; color: var(--muted); font-weight: 500; }
 
-/* destaques — cards grandes com rolagem horizontal */
-.featured-row { display: grid; grid-auto-flow: column; grid-auto-columns: 230px; gap: 16px; overflow-x: auto; padding-bottom: 10px; scroll-snap-type: x mandatory; scrollbar-width: thin; }
-.f-card { scroll-snap-align: start; cursor: pointer; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: #fff; transition: box-shadow .15s, transform .15s; }
+/* destaques — grade fixa (até 4 itens: 4 colunas no desktop, 2x2 no mobile) */
+.featured-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
+.f-card { cursor: pointer; border-radius: 10px; overflow: hidden; border: 1px solid var(--line); background: #fff; transition: box-shadow .15s, transform .15s; min-width: 0; }
 .f-card:hover { box-shadow: var(--shadow-lg); transform: translateY(-2px); }
 .f-img { aspect-ratio: 4/3; background: #f3f3f3 center/cover; position: relative; display: grid; place-items: center; color: #d0d0d0; }
 .f-img svg { width: 40px; height: 40px; }
@@ -91,6 +91,10 @@ body { background: #fff; }
 .not-found h1 { margin-bottom: 10px; }
 
 @media (max-width: 860px) {
+  .featured-row { grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .f-body { padding: 10px; }
+  .f-body h3 { font-size: 14px; }
+  .f-body .price-line { font-size: 14px; gap: 6px; }
   .p-grid { grid-template-columns: 1fr; }
   .store-banner { height: 160px; border-radius: 0; margin: 0 -20px; }
   .store-head { flex-wrap: wrap; }
