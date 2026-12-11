@@ -1,0 +1,497 @@
+// ============================================================================
+// Painel do restaurante
+// ============================================================================
+const DAY_NAMES = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
+const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0]; // exibe de segunda a domingo
+
+const state = { me: null, categories: [], products: [], filter: 'all', search: '' };
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+
+// ---------------------------------------------------------------- imagens
+// Redimensiona no navegador antes de enviar: upload rápido e imagens leves na loja.
+function compressImage(file, maxSize = 1200, quality = 0.85) {
+  return new Promise((resolve) => {
+    if (!file.type.startsWith('image/') || file.type === 'image/gif') return resolve(file);
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      canvas.toBlob((blob) => resolve(blob && blob.size < file.size ? new File([blob], 'img.webp', { type: 'image/webp' }) : file), 'image/webp', quality);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); resolve(file); };
+    img.src = url;
+  });
+}
+
+// ---------------------------------------------------------------- navegação
+const TITLES = { cardapio: 'Cardápio', perfil: 'Perfil da loja', horarios: 'Horários', conta: 'Conta' };
+function showTab(tab) {
+  if (!TITLES[tab]) tab = 'cardapio';
+  $$('.tab').forEach((t) => t.classList.toggle('hidden', t.id !== `tab-${tab}`));
+  $$('.side-nav a').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
+  $('#page-title').textContent = TITLES[tab];
+  history.replaceState(null, '', `#${tab}`);
+  closeSidebar();
+  window.scrollTo(0, 0);
+}
+$$('.side-nav a').forEach((a) => a.addEventListener('click', () => showTab(a.dataset.tab)));
+const closeSidebar = () => { $('#sidebar').classList.remove('open'); $('#sidebar-backdrop').classList.remove('open'); };
+$('#open-sidebar').addEventListener('click', () => { $('#sidebar').classList.add('open'); $('#sidebar-backdrop').classList.add('open'); });
+$('#sidebar-backdrop').addEventListener('click', closeSidebar);
+
+$('#logout').addEventListener('click', async () => {
+  await api('/api/auth/logout', { method: 'POST' }).catch(() => {});
+  location.href = '/entrar';
+});
+
+// ---------------------------------------------------------------- carregamento
+async function init() {
+  try {
+    const [me, categories, products] = await Promise.all([api('/api/me'), api('/api/categories'), api('/api/products')]);
+    Object.assign(state, { me, categories, products });
+  } catch (e) {
+    if (e.status === 401) return (location.href = '/entrar');
+    return toast(e.message, 'error');
+  }
+  renderHeader();
+  renderMenu();
+  fillProfile();
+  renderHours();
+  $('#acc-email').value = state.me.email;
+  showTab(location.hash.slice(1));
+}
+
+// ---------------------------------------------------------------- cabeçalho / status
+function renderHeader() {
+  const me = state.me;
+  $('#side-name').textContent = me.name;
+  const st = $('#side-status');
+  st.className = `pill ${me.is_open ? 'pill-open' : 'pill-closed'}`;
+  st.innerHTML = `<span class="dot"></span>${esc(me.is_open ? 'Aberto agora' : me.status_text)}`;
+  const av = $('#side-avatar');
+  av.style.backgroundImage = me.logo ? `url('${me.logo}')` : '';
+  av.textContent = me.logo ? '' : me.name.charAt(0).toUpperCase();
+  $('#view-store').href = `/loja/${me.slug}`;
+  $('#store-toggle').checked = !me.paused;
+  $('#toggle-label').textContent = me.paused ? 'Loja pausada' : 'Recebendo pedidos';
+  renderPreview();
+}
+
+$('#store-toggle').addEventListener('change', async (e) => {
+  try {
+    state.me = await api('/api/me', { method: 'PUT', body: { paused: !e.target.checked } });
+    renderHeader();
+    toast(state.me.paused ? 'Loja pausada — ela aparece como fechada na vitrine.' : 'Loja ativa! Seguindo seus horários.');
+  } catch (err) { e.target.checked = !e.target.checked; toast(err.message, 'error'); }
+});
+
+// ---------------------------------------------------------------- cardápio
+function matchesFilter(p) {
+  if (state.filter === 'featured' && !p.featured) return false;
+  if (state.filter === 'promo' && !p.promo_price) return false;
+  if (state.filter === 'off' && p.available) return false;
+  if (state.search) {
+    const q = state.search.toLowerCase();
+    if (!p.name.toLowerCase().includes(q) && !(p.description || '').toLowerCase().includes(q)) return false;
+  }
+  return true;
+}
+
+function productRow(p) {
+  const priceHtml = p.promo_price
+    ? `<span class="price-old">${money(p.price)}</span><span class="price-promo">${money(p.promo_price)}</span>`
+    : money(p.price);
+  return `
+    <div class="prod-row ${p.available ? '' : 'off'}" data-id="${p.id}">
+      <div class="prod-thumb" data-act="edit" style="${p.image ? `background-image:url('${esc(p.image)}')` : ''}">${p.image ? '' : ICONS.image}</div>
+      <div class="prod-info" data-act="edit">
+        <h4>${esc(p.name)}
+          ${p.featured ? '<span class="pill pill-featured">Destaque</span>' : ''}
+          ${p.promo_price ? `<span class="pill pill-promo">-${discountPct(p.price, p.promo_price)}%</span>` : ''}
+          ${p.available ? '' : '<span class="pill pill-off">Pausado</span>'}
+        </h4>
+        <p>${esc(p.description) || '<i>Sem descrição</i>'}</p>
+      </div>
+      <div class="prod-price">${priceHtml}</div>
+      <div class="prod-actions">
+        <button class="icon-btn star-btn ${p.featured ? 'on' : ''}" data-act="feature" title="${p.featured ? 'Remover dos destaques' : 'Colocar em destaque'}">${p.featured ? ICONS.star : ICONS.starO}</button>
+        <label class="switch" title="Disponível"><input type="checkbox" data-act="toggle" ${p.available ? 'checked' : ''} /><span class="slider"></span></label>
+        <button class="icon-btn" data-act="edit" title="Editar">${ICONS.edit}</button>
+      </div>
+    </div>`;
+}
+
+function renderMenu() {
+  const { products, categories } = state;
+  $('#st-products').textContent = products.length;
+  $('#st-featured').textContent = products.filter((p) => p.featured).length;
+  $('#st-promo').textContent = products.filter((p) => p.promo_price).length;
+  $('#st-off').textContent = products.filter((p) => !p.available).length;
+
+  const list = $('#menu-list');
+  if (!categories.length && !products.length) {
+    list.innerHTML = `<div class="empty-menu">${ICONS.menu.replace('<svg', '<svg width="48" height="48" style="color:#ccc"')}
+      <h3>Seu cardápio está vazio</h3><p>Comece criando uma categoria e adicionando seus produtos.</p>
+      <button class="btn" onclick="openCategoryModal()">Criar primeira categoria</button></div>`;
+    return;
+  }
+
+  const filtering = state.filter !== 'all' || state.search;
+  const groups = categories.map((c) => ({ ...c, items: products.filter((p) => p.category_id === c.id) }));
+  const orphans = products.filter((p) => !categories.some((c) => c.id === p.category_id));
+  if (orphans.length) groups.push({ id: null, name: 'Sem categoria', items: orphans });
+
+  let html = '';
+  let shown = 0;
+  for (const g of groups) {
+    const items = g.items.filter(matchesFilter);
+    if (filtering && !items.length) continue;
+    shown += items.length;
+    html += `
+      <div class="cat-block" data-cat="${g.id ?? ''}">
+        <div class="cat-head">
+          <h3>${esc(g.name)}</h3><span class="count">${g.items.length} ${g.items.length === 1 ? 'item' : 'itens'}</span>
+          ${g.id ? `
+            <button class="btn btn-sm btn-ghost" data-cact="add">${ICONS.plus.replace('<svg', '<svg width="15" height="15"')} Produto</button>
+            <button class="icon-btn" data-cact="up" title="Subir">▲</button>
+            <button class="icon-btn" data-cact="down" title="Descer">▼</button>
+            <button class="icon-btn" data-cact="rename" title="Renomear">${ICONS.edit}</button>
+            <button class="icon-btn" data-cact="delete" title="Excluir categoria">${ICONS.trash}</button>` : ''}
+        </div>
+        ${items.length ? items.map(productRow).join('') : `<div class="cat-empty">Nenhum produto nesta categoria. <a data-cact="add">Adicionar produto</a></div>`}
+      </div>`;
+  }
+  if (filtering && !shown) html = '<div class="empty-menu"><h3>Nada encontrado</h3><p>Tente outra busca ou filtro.</p></div>';
+  list.innerHTML = html;
+}
+
+$('#menu-search').addEventListener('input', (e) => { state.search = e.target.value.trim(); renderMenu(); });
+$$('#menu-filters .chip').forEach((c) => c.addEventListener('click', () => {
+  $$('#menu-filters .chip').forEach((x) => x.classList.remove('active'));
+  c.classList.add('active');
+  state.filter = c.dataset.filter;
+  renderMenu();
+}));
+
+// ações dos produtos/categorias (delegação de eventos)
+$('#menu-list').addEventListener('click', async (e) => {
+  const pAct = e.target.closest('[data-act]');
+  const cAct = e.target.closest('[data-cact]');
+  if (pAct) {
+    const id = Number(pAct.closest('.prod-row').dataset.id);
+    const p = state.products.find((x) => x.id === id);
+    if (pAct.dataset.act === 'edit') openProductModal(p);
+    if (pAct.dataset.act === 'feature') quickUpdate(p, { featured: !p.featured }, p.featured ? 'Removido dos destaques' : '⭐ Produto em destaque!');
+  }
+  if (cAct) {
+    const catId = Number(cAct.closest('.cat-block').dataset.cat) || null;
+    const cat = state.categories.find((c) => c.id === catId);
+    const act = cAct.dataset.cact;
+    if (act === 'add') openProductModal(null, catId);
+    if (act === 'rename') openCategoryModal(cat);
+    if (act === 'delete') deleteCategory(cat);
+    if (act === 'up' || act === 'down') moveCategory(cat, act === 'up' ? -1 : 1);
+  }
+});
+$('#menu-list').addEventListener('change', (e) => {
+  if (e.target.dataset.act !== 'toggle') return;
+  const p = state.products.find((x) => x.id === Number(e.target.closest('.prod-row').dataset.id));
+  quickUpdate(p, { available: e.target.checked }, e.target.checked ? 'Produto disponível' : 'Produto pausado');
+});
+
+async function quickUpdate(p, body, msg) {
+  try {
+    const updated = await api(`/api/products/${p.id}`, { method: 'PUT', body });
+    state.products = state.products.map((x) => (x.id === p.id ? updated : x));
+    renderMenu();
+    toast(msg);
+  } catch (e) { toast(e.message, 'error'); renderMenu(); }
+}
+
+// ---------------------------------------------------------------- categorias
+let editingCategory = null;
+function openCategoryModal(cat = null) {
+  editingCategory = cat;
+  $('#cm-title').textContent = cat ? 'Renomear categoria' : 'Nova categoria';
+  $('#category-form').name.value = cat ? cat.name : '';
+  openModal('category-modal');
+  setTimeout(() => $('#category-form').name.focus(), 50);
+}
+window.openCategoryModal = openCategoryModal;
+$('#new-category').addEventListener('click', () => openCategoryModal());
+
+$('#category-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = e.target.name.value.trim();
+  try {
+    if (editingCategory) {
+      await api(`/api/categories/${editingCategory.id}`, { method: 'PUT', body: { name } });
+      editingCategory.name = name;
+    } else {
+      state.categories.push(await api('/api/categories', { method: 'POST', body: { name } }));
+    }
+    closeModal('category-modal');
+    renderMenu();
+    toast('Categoria salva');
+  } catch (err) { toast(err.message, 'error'); }
+});
+
+async function deleteCategory(cat) {
+  const n = state.products.filter((p) => p.category_id === cat.id).length;
+  const msg = n ? `Excluir "${cat.name}"? Os ${n} produto(s) dela ficarão em "Sem categoria".` : `Excluir a categoria "${cat.name}"?`;
+  if (!confirm(msg)) return;
+  try {
+    await api(`/api/categories/${cat.id}`, { method: 'DELETE' });
+    state.categories = state.categories.filter((c) => c.id !== cat.id);
+    state.products.forEach((p) => { if (p.category_id === cat.id) p.category_id = null; });
+    renderMenu();
+    toast('Categoria excluída');
+  } catch (e) { toast(e.message, 'error'); }
+}
+
+async function moveCategory(cat, dir) {
+  const i = state.categories.indexOf(cat);
+  const j = i + dir;
+  if (j < 0 || j >= state.categories.length) return;
+  [state.categories[i], state.categories[j]] = [state.categories[j], state.categories[i]];
+  renderMenu();
+  await api('/api/categories/reorder', { method: 'POST', body: { ids: state.categories.map((c) => c.id) } }).catch((e) => toast(e.message, 'error'));
+}
+
+// ---------------------------------------------------------------- modal de produto
+const pForm = $('#product-form');
+let editingProduct = null;
+let pendingImage = null;   // File novo
+let removeImage = false;
+
+$$('.money').forEach(moneyMask);
+
+function setPhotoPreview(src) {
+  $('#pm-img').classList.toggle('hidden', !src);
+  $('#photo-empty').classList.toggle('hidden', !!src);
+  $('#photo-actions').classList.toggle('hidden', !src);
+  if (src) $('#pm-img').src = src;
+}
+
+function openProductModal(p = null, categoryId = null) {
+  editingProduct = p;
+  pendingImage = null;
+  removeImage = false;
+  pForm.reset();
+  $('#pm-title').textContent = p ? 'Editar produto' : 'Novo produto';
+  $('#pm-delete').classList.toggle('hidden', !p);
+  $('#pm-category').innerHTML = '<option value="">Sem categoria</option>' +
+    state.categories.map((c) => `<option value="${c.id}">${esc(c.name)}</option>`).join('');
+
+  pForm.name.value = p?.name || '';
+  pForm.description.value = p?.description || '';
+  pForm.category_id.value = p ? (p.category_id ?? '') : (categoryId ?? state.categories[0]?.id ?? '');
+  pForm.serves.value = p?.serves || 1;
+  pForm.price.value = centsToInput(p?.price);
+  pForm.promo_price.value = centsToInput(p?.promo_price);
+  pForm.featured.checked = !!p?.featured;
+  pForm.available.checked = p ? p.available : true;
+  setPhotoPreview(p?.image || null);
+  updateDiscount();
+  openModal('product-modal');
+  setTimeout(() => pForm.name.focus(), 50);
+}
+$('#new-product').addEventListener('click', () => openProductModal());
+
+const parseMoney = (v) => Math.round(Number(String(v).replace(/\./g, '').replace(',', '.')) * 100) || 0;
+function updateDiscount() {
+  const price = parseMoney(pForm.price.value);
+  const promo = parseMoney(pForm.promo_price.value);
+  const el = $('#pm-discount');
+  if (promo && price && promo < price) { el.textContent = `🔥 ${discountPct(price, promo)}% de desconto`; el.style.color = 'var(--green)'; }
+  else if (promo && promo >= price) { el.textContent = 'Deve ser menor que o preço'; el.style.color = 'var(--brand)'; }
+  else el.textContent = '';
+}
+pForm.price.addEventListener('input', updateDiscount);
+pForm.promo_price.addEventListener('input', updateDiscount);
+
+// foto: clique, troca, arrastar e soltar
+const drop = $('#photo-drop');
+drop.addEventListener('click', () => $('#pm-file').click());
+$('#pm-change').addEventListener('click', () => $('#pm-file').click());
+$('#pm-remove').addEventListener('click', () => { pendingImage = null; removeImage = true; setPhotoPreview(null); });
+$('#pm-file').addEventListener('change', (e) => { if (e.target.files[0]) pickImage(e.target.files[0]); e.target.value = ''; });
+['dragenter', 'dragover'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.add('drag'); }));
+['dragleave', 'drop'].forEach((ev) => drop.addEventListener(ev, (e) => { e.preventDefault(); drop.classList.remove('drag'); }));
+drop.addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (f) pickImage(f); });
+
+async function pickImage(file) {
+  if (!file.type.startsWith('image/')) return toast('Escolha um arquivo de imagem.', 'error');
+  pendingImage = await compressImage(file, 1200);
+  removeImage = false;
+  setPhotoPreview(URL.createObjectURL(pendingImage));
+}
+
+pForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = $('#pm-save');
+  const fd = new FormData();
+  fd.append('name', pForm.name.value);
+  fd.append('description', pForm.description.value);
+  fd.append('category_id', pForm.category_id.value);
+  fd.append('serves', pForm.serves.value);
+  fd.append('price', pForm.price.value);
+  fd.append('promo_price', pForm.promo_price.value);
+  fd.append('featured', pForm.featured.checked ? '1' : '0');
+  fd.append('available', pForm.available.checked ? '1' : '0');
+  if (pendingImage) fd.append('image', pendingImage);
+  if (removeImage) fd.append('remove_image', '1');
+
+  btn.disabled = true;
+  btn.textContent = 'Salvando…';
+  try {
+    if (editingProduct) {
+      const updated = await api(`/api/products/${editingProduct.id}`, { method: 'PUT', form: fd });
+      state.products = state.products.map((x) => (x.id === updated.id ? updated : x));
+    } else {
+      state.products.push(await api('/api/products', { method: 'POST', form: fd }));
+    }
+    closeModal('product-modal');
+    renderMenu();
+    toast(editingProduct ? 'Produto atualizado' : 'Produto adicionado ao cardápio!');
+  } catch (err) { toast(err.message, 'error'); }
+  btn.disabled = false;
+  btn.textContent = 'Salvar produto';
+});
+
+$('#pm-delete').addEventListener('click', async () => {
+  if (!editingProduct || !confirm(`Excluir "${editingProduct.name}" do cardápio?`)) return;
+  try {
+    await api(`/api/products/${editingProduct.id}`, { method: 'DELETE' });
+    state.products = state.products.filter((p) => p.id !== editingProduct.id);
+    closeModal('product-modal');
+    renderMenu();
+    toast('Produto excluído');
+  } catch (e) { toast(e.message, 'error'); }
+});
+
+// ---------------------------------------------------------------- perfil
+const prof = $('#profile-form');
+function fillProfile() {
+  const me = state.me;
+  prof.name.value = me.name;
+  prof.category.value = me.category || 'Lanches';
+  prof.description.value = me.description || '';
+  prof.slug.value = me.slug;
+  prof.phone.value = me.phone || '';
+  prof.address.value = me.address || '';
+  prof.delivery_fee.value = centsToInput(me.delivery_fee);
+  prof.min_order.value = centsToInput(me.min_order);
+  prof.delivery_time.value = me.delivery_time || '';
+  $('#slug-prefix').textContent = `${location.host}/loja/`;
+  $('#desc-count').textContent = prof.description.value.length;
+}
+prof.description.addEventListener('input', () => ($('#desc-count').textContent = prof.description.value.length));
+
+function renderPreview() {
+  const me = state.me;
+  const banner = $('#banner-box');
+  banner.style.backgroundImage = me.banner ? `url('${me.banner}')` : '';
+  $('#banner-empty').classList.toggle('hidden', !!me.banner);
+  $('#banner-del').classList.toggle('hidden', !me.banner);
+  const logo = $('#logo-box');
+  logo.style.backgroundImage = me.logo ? `url('${me.logo}')` : '';
+  $('#logo-initial').textContent = me.logo ? '' : me.name.charAt(0).toUpperCase();
+  $('#pv-name').textContent = me.name;
+  const fee = me.delivery_fee ? money(me.delivery_fee) : 'Grátis';
+  $('#pv-meta').textContent = `${me.category} • ${me.delivery_time || '–'} min • Entrega ${fee}`;
+}
+
+prof.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const body = Object.fromEntries(new FormData(prof));
+  try {
+    state.me = await api('/api/me', { method: 'PUT', body });
+    fillProfile();
+    renderHeader();
+    toast('Perfil salvo!');
+  } catch (err) { toast(err.message, 'error'); }
+});
+
+async function uploadStoreImage(kind, file) {
+  const img = await compressImage(file, kind === 'banner' ? 1800 : 500, 0.88);
+  const fd = new FormData();
+  fd.append('image', img);
+  try {
+    const { url } = await api(`/api/me/${kind}`, { method: 'POST', form: fd });
+    state.me[kind] = url;
+    renderHeader();
+    toast(kind === 'logo' ? 'Foto de perfil atualizada' : 'Banner atualizado');
+  } catch (e) { toast(e.message, 'error'); }
+}
+$('#logo-box').addEventListener('click', (e) => { if (e.target.id !== 'logo-input') $('#logo-input').click(); });
+$('#banner-btn').addEventListener('click', () => $('#banner-input').click());
+$('#logo-input').addEventListener('change', (e) => { if (e.target.files[0]) uploadStoreImage('logo', e.target.files[0]); e.target.value = ''; });
+$('#banner-input').addEventListener('change', (e) => { if (e.target.files[0]) uploadStoreImage('banner', e.target.files[0]); e.target.value = ''; });
+$('#banner-del').addEventListener('click', async () => {
+  await api('/api/me/banner', { method: 'DELETE' });
+  state.me.banner = null;
+  renderHeader();
+});
+
+// ---------------------------------------------------------------- horários
+function renderHours() {
+  const h = state.me.hours || {};
+  $('#hours-list').innerHTML = DAY_ORDER.map((d) => {
+    const x = h[d] || { open: false, from: '18:00', to: '23:00' };
+    return `
+      <div class="hour-row" data-day="${d}">
+        <span class="day">${DAY_NAMES[d]}</span>
+        <label class="switch"><input type="checkbox" class="h-open" ${x.open ? 'checked' : ''} /><span class="slider"></span></label>
+        <div class="hour-times">
+          <input type="time" class="h-from" value="${x.from}" ${x.open ? '' : 'hidden'} />
+          <span ${x.open ? '' : 'hidden'}>até</span>
+          <input type="time" class="h-to" value="${x.to}" ${x.open ? '' : 'hidden'} />
+          <span class="closed" ${x.open ? 'hidden' : ''}>Fechado</span>
+          <span class="overnight" ${x.open && x.to <= x.from ? '' : 'hidden'}>termina no dia seguinte</span>
+        </div>
+      </div>`;
+  }).join('');
+}
+$('#hours-list').addEventListener('input', (e) => {
+  const row = e.target.closest('.hour-row');
+  const open = $('.h-open', row).checked;
+  const from = $('.h-from', row).value;
+  const to = $('.h-to', row).value;
+  const t = $('.hour-times', row);
+  [...t.children].forEach((el) => {
+    if (el.classList.contains('closed')) el.hidden = open;
+    else if (el.classList.contains('overnight')) el.hidden = !(open && to <= from);
+    else el.hidden = !open;
+  });
+});
+$('#hours-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const hours = {};
+  $$('.hour-row').forEach((row) => {
+    hours[row.dataset.day] = { open: $('.h-open', row).checked, from: $('.h-from', row).value, to: $('.h-to', row).value };
+  });
+  try {
+    state.me = await api('/api/me', { method: 'PUT', body: { hours } });
+    renderHeader();
+    toast('Horários salvos!');
+  } catch (err) { toast(err.message, 'error'); }
+});
+
+// ---------------------------------------------------------------- conta
+$('#password-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await api('/api/auth/password', { method: 'PUT', body: Object.fromEntries(new FormData(e.target)) });
+    e.target.reset();
+    toast('Senha alterada!');
+  } catch (err) { toast(err.message, 'error'); }
+});
+
+init();

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Loja</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/loja.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a href="/" class="logo-mark"><span class="badge" data-brand-initial></span><span data-brand></span></a>
+      <a href="/" class="back-link">← Ver todos os restaurantes</a>
+    </div>
+  </header>
+
+  <main class="wrap" id="store"><div class="spinner"></div></main>
+
+  <!-- modal do produto -->
+  <div class="modal-backdrop" id="product-modal">
+    <div class="modal product-modal">
+      <button class="icon-btn modal-x" data-close="product-modal" data-icon="close"></button>
+      <div class="pmodal" id="pmodal"></div>
+    </div>
+  </div>
+
+  <!-- modal de informações -->
+  <div class="modal-backdrop" id="info-modal">
+    <div class="modal" style="max-width:480px">
+      <div class="modal-head"><h3>Sobre a loja</h3><button class="icon-btn" data-close="info-modal" data-icon="close"></button></div>
+      <div class="modal-body" id="info-body"></div>
+    </div>
+  </div>
+
+  <script src="/js/common.js"></script>
+  <script src="/js/loja.js"></script>
+</body>
+</html>

@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Área do restaurante</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/base.css" />
+  <style>
+    body { min-height: 100vh; display: grid; grid-template-columns: 1.1fr 1fr; background: #fff; }
+    .side {
+      background: linear-gradient(135deg, var(--brand) 0%, #b80f1b 100%); color: #fff; padding: 48px;
+      display: flex; flex-direction: column; justify-content: space-between; position: relative; overflow: hidden;
+    }
+    .side::after { content: ''; position: absolute; width: 520px; height: 520px; border-radius: 50%; background: rgba(255,255,255,.07); right: -160px; bottom: -160px; }
+    .side .logo-mark { color: #fff; }
+    .side .logo-mark .badge { background: #fff; color: var(--brand); }
+    .side h1 { color: #fff; font-size: 40px; letter-spacing: -1px; max-width: 480px; margin-bottom: 18px; }
+    .side p { font-size: 17px; opacity: .92; max-width: 460px; margin: 0 0 28px; }
+    .side ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 14px; position: relative; z-index: 1; }
+    .side li { display: flex; gap: 12px; align-items: flex-start; font-size: 15px; }
+    .side li b { display: block; }
+    .side li span.ic { width: 34px; height: 34px; border-radius: 9px; background: rgba(255,255,255,.16); display: grid; place-items: center; flex-shrink: 0; }
+    .side li span.ic svg { width: 18px; height: 18px; }
+    .side small { opacity: .7; position: relative; z-index: 1; }
+    .main { display: flex; align-items: center; justify-content: center; padding: 40px 24px; }
+    .card { width: 100%; max-width: 400px; }
+    .card h2 { font-size: 26px; margin-bottom: 6px; }
+    .card .sub { color: var(--muted); margin: 0 0 26px; }
+    .switch-mode { text-align: center; margin-top: 18px; color: var(--muted); font-size: 14px; }
+    .switch-mode a { color: var(--brand); font-weight: 600; cursor: pointer; }
+    .pw-wrap { position: relative; }
+    .pw-wrap button { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: none; border: 0; color: var(--muted); font-size: 13px; cursor: pointer; font-weight: 600; }
+    @media (max-width: 900px) { body { grid-template-columns: 1fr; } .side { display: none; } }
+  </style>
+</head>
+<body>
+  <aside class="side">
+    <a href="/" class="logo-mark"><span class="badge" data-brand-initial></span><span data-brand></span></a>
+    <div>
+      <h1>Seu restaurante na vitrine onde o cliente já está procurando.</h1>
+      <p>Você e a concorrência no mesmo lugar. Quem tem as melhores fotos, os melhores preços e está aberto na hora certa, leva o pedido.</p>
+      <ul>
+        <li><span class="ic" data-icon="camera"></span><div><b>Cardápio bonito</b>Fotos, descrições e categorias no estilo dos grandes apps.</div></li>
+        <li><span class="ic" data-icon="tag"></span><div><b>Destaques e promoções</b>Mostre o que vende mais e chame atenção com descontos.</div></li>
+        <li><span class="ic" data-icon="clock"></span><div><b>Aberto = no topo</b>Lojas abertas aparecem primeiro para quem está com fome agora.</div></li>
+      </ul>
+    </div>
+    <small>© <span id="year"></span> <span data-brand></span></small>
+  </aside>
+
+  <main class="main">
+    <!-- LOGIN -->
+    <form class="card" id="login-form" autocomplete="on">
+      <h2>Entrar no painel</h2>
+      <p class="sub">Gerencie seu cardápio, fotos e horários.</p>
+      <div class="alert alert-error" id="login-err"></div>
+      <div class="field"><label for="l-email">E-mail</label><input type="email" id="l-email" name="email" required autocomplete="email" placeholder="voce@restaurante.com" /></div>
+      <div class="field"><label for="l-pass">Senha</label>
+        <div class="pw-wrap"><input type="password" id="l-pass" name="password" required autocomplete="current-password" placeholder="Sua senha" /><button type="button" class="pw-toggle">Mostrar</button></div>
+      </div>
+      <button class="btn btn-block" type="submit">Entrar</button>
+      <div class="switch-mode">Ainda não tem conta? <a data-mode="cadastro">Cadastre seu restaurante</a></div>
+    </form>
+
+    <!-- CADASTRO -->
+    <form class="card hidden" id="register-form" autocomplete="on">
+      <h2>Cadastre seu restaurante</h2>
+      <p class="sub">Leva menos de 1 minuto. Depois é só montar o cardápio.</p>
+      <div class="alert alert-error" id="reg-err"></div>
+      <div class="field"><label for="r-name">Nome do restaurante</label><input type="text" id="r-name" required placeholder="Ex.: Burger da Esquina" /></div>
+      <div class="field"><label for="r-email">E-mail</label><input type="email" id="r-email" required autocomplete="email" placeholder="voce@restaurante.com" /></div>
+      <div class="field"><label for="r-pass">Senha</label>
+        <div class="pw-wrap"><input type="password" id="r-pass" required minlength="6" autocomplete="new-password" placeholder="Mínimo 6 caracteres" /><button type="button" class="pw-toggle">Mostrar</button></div>
+      </div>
+      <button class="btn btn-block" type="submit">Criar conta</button>
+      <div class="switch-mode">Já tem conta? <a data-mode="entrar">Entrar</a></div>
+    </form>
+  </main>
+
+  <script src="/js/common.js"></script>
+  <script>
+    document.getElementById('year').textContent = new Date().getFullYear();
+    const loginForm = document.getElementById('login-form');
+    const regForm = document.getElementById('register-form');
+
+    function setMode(mode) {
+      const reg = mode === 'cadastro';
+      regForm.classList.toggle('hidden', !reg);
+      loginForm.classList.toggle('hidden', reg);
+      history.replaceState(null, '', reg ? '/entrar?modo=cadastro' : '/entrar');
+    }
+    setMode(new URLSearchParams(location.search).get('modo'));
+    document.querySelectorAll('[data-mode]').forEach((a) => a.addEventListener('click', () => setMode(a.dataset.mode)));
+    document.querySelectorAll('.pw-toggle').forEach((b) => b.addEventListener('click', () => {
+      const i = b.previousElementSibling; const show = i.type === 'password';
+      i.type = show ? 'text' : 'password'; b.textContent = show ? 'Ocultar' : 'Mostrar';
+    }));
+
+    // já logado? vai direto pro painel
+    api('/api/me').then(() => (location.href = '/painel')).catch(() => {});
+
+    async function submit(form, errId, url, body) {
+      const err = document.getElementById(errId);
+      const btn = form.querySelector('button[type=submit]');
+      err.classList.remove('show');
+      btn.disabled = true;
+      try { await api(url, { method: 'POST', body }); location.href = '/painel'; }
+      catch (e) { err.textContent = e.message; err.classList.add('show'); btn.disabled = false; }
+    }
+    loginForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      submit(loginForm, 'login-err', '/api/auth/login', { email: document.getElementById('l-email').value, password: document.getElementById('l-pass').value });
+    });
+    regForm.addEventListener('submit', (e) => {
+      e.preventDefault();
+      submit(regForm, 'reg-err', '/api/auth/register', {
+        name: document.getElementById('r-name').value,
+        email: document.getElementById('r-email').value,
+        password: document.getElementById('r-pass').value,
+      });
+    });
+  </script>
+</body>
+</html>

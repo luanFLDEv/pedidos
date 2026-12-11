@@ -1,0 +1,77 @@
+// Banco de dados SQLite nativo do Node (node:sqlite) — sem dependências nativas.
+const path = require('path');
+const fs = require('fs');
+const { DatabaseSync } = require('node:sqlite');
+
+const DATA_DIR = path.join(__dirname, 'data');
+fs.mkdirSync(DATA_DIR, { recursive: true });
+
+const db = new DatabaseSync(path.join(DATA_DIR, 'app.db'));
+db.exec('PRAGMA foreign_keys = ON;');
+db.exec('PRAGMA journal_mode = WAL;');
+
+const DEFAULT_HOURS = JSON.stringify({
+  0: { open: true, from: '18:00', to: '23:30' },
+  1: { open: false, from: '18:00', to: '23:30' },
+  2: { open: true, from: '18:00', to: '23:30' },
+  3: { open: true, from: '18:00', to: '23:30' },
+  4: { open: true, from: '18:00', to: '23:30' },
+  5: { open: true, from: '18:00', to: '00:30' },
+  6: { open: true, from: '18:00', to: '00:30' },
+});
+
+db.exec(`
+CREATE TABLE IF NOT EXISTS restaurants (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  email         TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  name          TEXT NOT NULL,
+  slug          TEXT NOT NULL UNIQUE,
+  description   TEXT DEFAULT '',
+  category      TEXT DEFAULT 'Lanches',
+  phone         TEXT DEFAULT '',
+  address       TEXT DEFAULT '',
+  logo          TEXT,
+  banner        TEXT,
+  delivery_fee  INTEGER DEFAULT 0,      -- centavos
+  min_order     INTEGER DEFAULT 0,      -- centavos
+  delivery_time TEXT DEFAULT '30-50',   -- minutos
+  hours         TEXT DEFAULT '${DEFAULT_HOURS}',
+  paused        INTEGER DEFAULT 0,
+  created_at    TEXT DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token         TEXT PRIMARY KEY,
+  restaurant_id INTEGER NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+  expires_at    INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS categories (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  restaurant_id INTEGER NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+  name          TEXT NOT NULL,
+  position      INTEGER DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS products (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  restaurant_id INTEGER NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+  category_id   INTEGER REFERENCES categories(id) ON DELETE SET NULL,
+  name          TEXT NOT NULL,
+  description   TEXT DEFAULT '',
+  price         INTEGER NOT NULL,       -- centavos
+  promo_price   INTEGER,                -- centavos (null = sem promoção)
+  image         TEXT,
+  featured      INTEGER DEFAULT 0,
+  available     INTEGER DEFAULT 1,
+  serves        INTEGER DEFAULT 1,
+  position      INTEGER DEFAULT 0,
+  created_at    TEXT DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_products_restaurant ON products(restaurant_id);
+CREATE INDEX IF NOT EXISTS idx_categories_restaurant ON categories(restaurant_id);
+`);
+
+module.exports = { db, DEFAULT_HOURS };

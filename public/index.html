@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Restaurantes perto de você</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/loja.css" />
+  <style>
+    .hero { padding: 40px 0 10px; }
+    .hero h1 { font-size: 30px; letter-spacing: -.8px; }
+    .hero p { color: var(--muted); margin: 6px 0 0; }
+    .home-tools { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin: 22px 0 8px; }
+    .home-tools .menu-search { width: 320px; }
+    .chips { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 4px 0; flex: 1; }
+    .chip { border: 1px solid #e0e0e0; background: #fff; border-radius: 20px; padding: 7px 14px; font-size: 13.5px; cursor: pointer; white-space: nowrap; font-weight: 500; }
+    .chip.active { background: var(--brand); border-color: var(--brand); color: #fff; }
+    .r-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; margin-top: 14px; }
+    .r-card { display: flex; gap: 14px; align-items: center; padding: 14px; border-radius: 10px; border: 1px solid transparent; transition: border-color .15s, box-shadow .15s; }
+    .r-card:hover { border-color: var(--line); box-shadow: var(--shadow); }
+    .r-card.closed { opacity: .6; }
+    .r-logo { width: 72px; height: 72px; border-radius: 50%; background: var(--brand-soft) center/cover; border: 1px solid var(--line); display: grid; place-items: center; font-weight: 800; color: var(--brand); font-size: 24px; flex-shrink: 0; }
+    .r-card h3 { font-size: 16px; margin-bottom: 4px; }
+    .r-card .meta { color: var(--muted); font-size: 13.5px; display: flex; gap: 6px 10px; flex-wrap: wrap; align-items: center; }
+    .r-card .meta .free { color: var(--green); font-weight: 600; }
+    .group-title { font-size: 18px; margin-top: 30px; }
+    .cta-band { margin: 50px 0 40px; background: var(--brand-soft); border-radius: 14px; padding: 28px; display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+    .cta-band h2 { font-size: 21px; }
+    .cta-band p { margin: 4px 0 0; color: var(--text); }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <div class="wrap">
+      <a href="/" class="logo-mark"><span class="badge" data-brand-initial></span><span data-brand></span></a>
+      <a href="/entrar" class="btn btn-ghost btn-sm">Sou restaurante</a>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero">
+      <h1 id="greeting">Bateu a fome?</h1>
+      <p>Todos os restaurantes da região em um só lugar. Quem está aberto agora aparece primeiro.</p>
+    </section>
+
+    <div class="home-tools">
+      <div class="menu-search">
+        <span data-icon="search"></span><input type="search" id="q" placeholder="Buscar restaurante ou categoria" />
+      </div>
+      <div class="chips" id="chips"></div>
+    </div>
+
+    <div id="list"><div class="spinner"></div></div>
+
+    <div class="cta-band">
+      <div><h2>Tem um restaurante?</h2><p>Coloque seu cardápio aqui e seja encontrado por quem está com fome agora.</p></div>
+      <a class="btn" href="/entrar?modo=cadastro">Cadastrar meu restaurante</a>
+    </div>
+  </main>
+
+  <script src="/js/common.js"></script>
+  <script>
+    const h = new Date().getHours();
+    document.getElementById('greeting').textContent = h < 5 ? 'Fome de madrugada?' : h < 11 ? 'Bom dia! Que tal um café?' : h < 15 ? 'Hora do almoço!' : h < 18 ? 'Que tal um lanche?' : 'Bateu a fome? Bora jantar!';
+
+    let all = [];
+    let cat = 'Todos';
+    const card = (r) => `
+      <a class="r-card ${r.is_open ? '' : 'closed'}" href="/loja/${encodeURIComponent(r.slug)}">
+        <div class="r-logo" ${r.logo ? `style="background-image:url('${esc(r.logo)}')"` : ''}>${r.logo ? '' : esc(r.name[0].toUpperCase())}</div>
+        <div>
+          <h3>${esc(r.name)}</h3>
+          <div class="meta">
+            <span>${esc(r.category)}</span>•<span>${esc(r.delivery_time || '–')} min</span>•
+            ${r.delivery_fee ? `<span>${money(r.delivery_fee)}</span>` : '<span class="free">Grátis</span>'}
+          </div>
+          <div class="meta" style="margin-top:6px">
+            <span class="pill ${r.is_open ? 'pill-open' : 'pill-closed'}"><span class="dot"></span>${esc(r.is_open ? 'Aberto' : r.status_text)}</span>
+            ${r.promo_count ? `<span class="pill pill-promo">${r.promo_count} ${r.promo_count > 1 ? 'promoções' : 'promoção'}</span>` : ''}
+          </div>
+        </div>
+      </a>`;
+
+    function render() {
+      const q = document.getElementById('q').value.trim().toLowerCase();
+      const items = all.filter((r) => (cat === 'Todos' || r.category === cat) && (!q || r.name.toLowerCase().includes(q) || r.category.toLowerCase().includes(q)));
+      const open = items.filter((r) => r.is_open), closed = items.filter((r) => !r.is_open);
+      const el = document.getElementById('list');
+      if (!items.length) { el.innerHTML = '<div class="empty">Nenhum restaurante encontrado.</div>'; return; }
+      el.innerHTML =
+        (open.length ? `<h2 class="group-title">Abertos agora (${open.length})</h2><div class="r-grid">${open.map(card).join('')}</div>` : '') +
+        (closed.length ? `<h2 class="group-title">Fechados no momento</h2><div class="r-grid">${closed.map(card).join('')}</div>` : '');
+    }
+
+    api('/api/public/restaurants').then((rows) => {
+      all = rows;
+      const cats = ['Todos', ...new Set(rows.map((r) => r.category))];
+      document.getElementById('chips').innerHTML = cats.map((c) => `<button class="chip ${c === cat ? 'active' : ''}" data-c="${esc(c)}">${esc(c)}</button>`).join('');
+      document.getElementById('chips').addEventListener('click', (e) => {
+        const b = e.target.closest('[data-c]'); if (!b) return;
+        cat = b.dataset.c;
+        document.querySelectorAll('#chips .chip').forEach((x) => x.classList.toggle('active', x === b));
+        render();
+      });
+      render();
+    });
+    document.getElementById('q').addEventListener('input', render);
+  </script>
+</body>
+</html>

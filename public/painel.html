@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Painel do restaurante</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/base.css" />
+  <link rel="stylesheet" href="/css/painel.css" />
+</head>
+<body>
+  <div class="layout">
+    <!-- ================= SIDEBAR ================= -->
+    <aside class="sidebar" id="sidebar">
+      <a href="/" class="logo-mark"><span class="badge" data-brand-initial></span><span data-brand></span></a>
+      <div class="side-store">
+        <div class="side-avatar" id="side-avatar"></div>
+        <div><strong id="side-name">…</strong><span id="side-status" class="pill pill-closed"><span class="dot"></span>…</span></div>
+      </div>
+      <nav class="side-nav">
+        <a data-tab="cardapio" class="active"><span data-icon="menu"></span>Cardápio</a>
+        <a data-tab="perfil"><span data-icon="store"></span>Perfil da loja</a>
+        <a data-tab="horarios"><span data-icon="clock"></span>Horários</a>
+        <a data-tab="conta"><span data-icon="user"></span>Conta</a>
+      </nav>
+      <a class="btn btn-outline btn-block" id="view-store" target="_blank"><span data-icon="ext" class="ic-sm"></span>Ver minha loja</a>
+      <button class="side-logout" id="logout"><span data-icon="logout"></span>Sair</button>
+    </aside>
+    <div class="sidebar-backdrop" id="sidebar-backdrop"></div>
+
+    <!-- ================= CONTEÚDO ================= -->
+    <main class="content">
+      <header class="topbar">
+        <button class="icon-btn mobile-only" id="open-sidebar" data-icon="menu"></button>
+        <h1 id="page-title">Cardápio</h1>
+        <label class="store-toggle" title="Pausar a loja esconde ela do topo da vitrine">
+          <span id="toggle-label">Loja aberta</span>
+          <span class="switch"><input type="checkbox" id="store-toggle" /><span class="slider"></span></span>
+        </label>
+      </header>
+
+      <!-- -------- CARDÁPIO -------- -->
+      <section class="tab" id="tab-cardapio">
+        <div class="stats">
+          <div class="stat"><span>Produtos</span><strong id="st-products">0</strong></div>
+          <div class="stat"><span>Em destaque</span><strong id="st-featured">0</strong></div>
+          <div class="stat"><span>Em promoção</span><strong id="st-promo">0</strong></div>
+          <div class="stat"><span>Pausados</span><strong id="st-off">0</strong></div>
+        </div>
+
+        <div class="toolbar">
+          <div class="search"><span data-icon="search"></span><input type="text" id="menu-search" placeholder="Buscar no cardápio" /></div>
+          <div class="filters" id="menu-filters">
+            <button class="chip active" data-filter="all">Todos</button>
+            <button class="chip" data-filter="featured">Destaques</button>
+            <button class="chip" data-filter="promo">Promoções</button>
+            <button class="chip" data-filter="off">Pausados</button>
+          </div>
+          <div class="toolbar-actions">
+            <button class="btn btn-outline" id="new-category"><span data-icon="plus" class="ic-sm"></span>Categoria</button>
+            <button class="btn" id="new-product"><span data-icon="plus" class="ic-sm"></span>Novo produto</button>
+          </div>
+        </div>
+
+        <div id="menu-list"><div class="spinner"></div></div>
+      </section>
+
+      <!-- -------- PERFIL -------- -->
+      <section class="tab hidden" id="tab-perfil">
+        <div class="panel">
+          <div class="panel-head"><h2>Aparência da loja</h2><p class="muted">É a primeira coisa que o cliente vê. Use fotos de boa qualidade.</p></div>
+          <div class="store-preview">
+            <div class="banner-box" id="banner-box">
+              <div class="banner-empty" id="banner-empty"><span data-icon="image"></span>Banner de fundo<small>Recomendado: 1600 × 400 px</small></div>
+              <div class="banner-actions">
+                <button class="btn btn-sm btn-outline" id="banner-btn"><span data-icon="camera" class="ic-sm"></span>Trocar banner</button>
+                <button class="btn btn-sm btn-outline hidden" id="banner-del">Remover</button>
+              </div>
+              <input type="file" accept="image/*" id="banner-input" hidden />
+            </div>
+            <div class="logo-row">
+              <div class="logo-box" id="logo-box" title="Trocar foto de perfil">
+                <span class="logo-initial" id="logo-initial"></span>
+                <span class="logo-overlay" data-icon="camera"></span>
+                <input type="file" accept="image/*" id="logo-input" hidden />
+              </div>
+              <div>
+                <h3 id="pv-name">…</h3>
+                <p class="muted" id="pv-meta"></p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <form class="panel" id="profile-form">
+          <div class="panel-head"><h2>Informações</h2></div>
+          <div class="row">
+            <div class="field"><label>Nome do restaurante</label><input type="text" name="name" required /></div>
+            <div class="field"><label>Categoria</label>
+              <select name="category">
+                <option>Lanches</option><option>Pizza</option><option>Japonesa</option><option>Brasileira</option>
+                <option>Marmita</option><option>Açaí</option><option>Doces & Bolos</option><option>Árabe</option>
+                <option>Italiana</option><option>Saudável</option><option>Carnes</option><option>Pastel</option>
+                <option>Padaria</option><option>Sorvetes</option><option>Bebidas</option><option>Mercado</option><option>Outros</option>
+              </select>
+            </div>
+          </div>
+          <div class="field"><label>Descrição</label><textarea name="description" maxlength="300" placeholder="Conte o que faz o seu restaurante especial"></textarea><span class="hint"><span id="desc-count">0</span>/300</span></div>
+          <div class="field"><label>Link da loja</label>
+            <div class="slug-field"><span id="slug-prefix"></span><input type="text" name="slug" /></div>
+          </div>
+          <div class="row">
+            <div class="field"><label>Telefone / WhatsApp</label><input type="tel" name="phone" placeholder="(11) 99999-9999" /></div>
+            <div class="field"><label>Endereço</label><input type="text" name="address" placeholder="Rua, número - bairro, cidade" /></div>
+          </div>
+          <div class="panel-head" style="margin-top:8px"><h2>Entrega</h2></div>
+          <div class="row-3">
+            <div class="field"><label>Taxa de entrega</label><div class="input-prefix"><span>R$</span><input type="text" inputmode="numeric" name="delivery_fee" class="money" placeholder="0,00" /></div><span class="hint">Deixe 0 para entrega grátis</span></div>
+            <div class="field"><label>Pedido mínimo</label><div class="input-prefix"><span>R$</span><input type="text" inputmode="numeric" name="min_order" class="money" placeholder="0,00" /></div></div>
+            <div class="field"><label>Tempo de entrega (min)</label><input type="text" name="delivery_time" placeholder="30-50" /></div>
+          </div>
+          <div class="form-actions"><button class="btn" type="submit">Salvar alterações</button></div>
+        </form>
+      </section>
+
+      <!-- -------- HORÁRIOS -------- -->
+      <section class="tab hidden" id="tab-horarios">
+        <form class="panel" id="hours-form">
+          <div class="panel-head"><h2>Horário de funcionamento</h2><p class="muted">Na vitrine, lojas abertas aparecem antes das fechadas. Mantenha seus horários sempre certos. Para horários que passam da meia-noite, basta colocar o fechamento menor que a abertura (ex.: 18:00 → 02:00).</p></div>
+          <div id="hours-list"></div>
+          <div class="form-actions"><button class="btn" type="submit">Salvar horários</button></div>
+        </form>
+      </section>
+
+      <!-- -------- CONTA -------- -->
+      <section class="tab hidden" id="tab-conta">
+        <div class="panel">
+          <div class="panel-head"><h2>Dados de acesso</h2></div>
+          <div class="field"><label>E-mail de login</label><input type="email" id="acc-email" disabled /></div>
+        </div>
+        <form class="panel" id="password-form">
+          <div class="panel-head"><h2>Alterar senha</h2></div>
+          <div class="row">
+            <div class="field"><label>Senha atual</label><input type="password" name="current" required autocomplete="current-password" /></div>
+            <div class="field"><label>Nova senha</label><input type="password" name="next" required minlength="6" autocomplete="new-password" /></div>
+          </div>
+          <div class="form-actions"><button class="btn" type="submit">Alterar senha</button></div>
+        </form>
+      </section>
+    </main>
+  </div>
+
+  <!-- ================= MODAL PRODUTO ================= -->
+  <div class="modal-backdrop" id="product-modal">
+    <form class="modal modal-wide" id="product-form">
+      <div class="modal-head"><h3 id="pm-title">Novo produto</h3><button type="button" class="icon-btn" data-close="product-modal" data-icon="close"></button></div>
+      <div class="modal-body">
+        <div class="pm-grid">
+          <div>
+            <div class="photo-drop" id="photo-drop">
+              <img id="pm-img" class="hidden" alt="" />
+              <div class="photo-empty" id="photo-empty"><span data-icon="camera"></span><b>Adicionar foto</b><small>Clique ou arraste uma imagem<br />JPG, PNG ou WEBP</small></div>
+              <input type="file" accept="image/*" id="pm-file" hidden />
+            </div>
+            <div class="photo-actions hidden" id="photo-actions">
+              <button type="button" class="btn btn-sm btn-outline" id="pm-change">Trocar</button>
+              <button type="button" class="btn btn-sm btn-danger" id="pm-remove">Remover</button>
+            </div>
+            <p class="hint-box">📸 Produtos com foto vendem muito mais. Prefira luz natural e fundo limpo.</p>
+          </div>
+          <div>
+            <div class="field"><label>Nome do produto *</label><input type="text" name="name" maxlength="120" required placeholder="Ex.: X-Bacon Duplo" /></div>
+            <div class="field"><label>Descrição</label><textarea name="description" maxlength="1000" placeholder="Ingredientes, tamanho, acompanhamentos…"></textarea></div>
+            <div class="row">
+              <div class="field"><label>Categoria</label><select name="category_id" id="pm-category"></select></div>
+              <div class="field"><label>Serve quantas pessoas</label><input type="number" name="serves" min="1" max="20" value="1" /></div>
+            </div>
+            <div class="row">
+              <div class="field"><label>Preço *</label><div class="input-prefix"><span>R$</span><input type="text" inputmode="numeric" name="price" class="money" required placeholder="0,00" /></div></div>
+              <div class="field"><label>Preço promocional</label><div class="input-prefix"><span>R$</span><input type="text" inputmode="numeric" name="promo_price" class="money" placeholder="Sem promoção" /></div><span class="hint" id="pm-discount"></span></div>
+            </div>
+            <label class="check-line">
+              <span class="switch"><input type="checkbox" name="featured" /><span class="slider"></span></span>
+              <div><strong>⭐ Produto em destaque</strong><small>Aparece no topo da loja, com foto grande.</small></div>
+            </label>
+            <label class="check-line">
+              <span class="switch"><input type="checkbox" name="available" checked /><span class="slider"></span></span>
+              <div><strong>Disponível para venda</strong><small>Desative quando acabar o estoque.</small></div>
+            </label>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-danger hidden" id="pm-delete" style="margin-right:auto">Excluir</button>
+        <button type="button" class="btn btn-outline" data-close="product-modal">Cancelar</button>
+        <button type="submit" class="btn" id="pm-save">Salvar produto</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ================= MODAL CATEGORIA ================= -->
+  <div class="modal-backdrop" id="category-modal">
+    <form class="modal" id="category-form" style="max-width:440px">
+      <div class="modal-head"><h3 id="cm-title">Nova categoria</h3><button type="button" class="icon-btn" data-close="category-modal" data-icon="close"></button></div>
+      <div class="modal-body">
+        <div class="field" style="margin:0"><label>Nome da categoria</label><input type="text" name="name" required maxlength="60" placeholder="Ex.: Lanches, Combos, Sobremesas" /></div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-outline" data-close="category-modal">Cancelar</button>
+        <button type="submit" class="btn">Salvar</button>
+      </div>
+    </form>
+  </div>
+
+  <script src="/js/common.js"></script>
+  <script src="/js/painel.js"></script>
+</body>
+</html>
