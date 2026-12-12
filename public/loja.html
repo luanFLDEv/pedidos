@@ -14,10 +14,23 @@
     <div class="wrap">
       <a href="/" class="logo-mark"><span class="badge" data-brand-initial></span><span data-brand></span></a>
       <a href="/" class="back-link">← Ver todos os restaurantes</a>
+      <button class="bag-header-btn hidden" id="header-bag" type="button">
+        <span data-icon="bag"></span>
+        <span><b id="hb-total">R$ 0,00</b><small id="hb-count">0 itens</small></span>
+      </button>
     </div>
   </header>
 
   <main class="wrap" id="store"><div class="spinner"></div></main>
+
+  <!-- barra fixa da sacola (mobile e atalho rápido) -->
+  <div class="bag-bar hidden" id="bag-bar">
+    <button type="button" class="btn btn-block bag-bar-btn" id="open-bag-bar">
+      <span class="bag-bar-left"><span data-icon="bag"></span><span id="bb-count">0 itens</span></span>
+      <span>Ver sacola</span>
+      <strong id="bb-total">R$ 0,00</strong>
+    </button>
+  </div>
 
   <!-- modal do produto -->
   <div class="modal-backdrop" id="product-modal">
@@ -26,6 +39,51 @@
       <div class="pmodal" id="pmodal"></div>
     </div>
   </div>
+
+  <!-- modal montador de pizza -->
+  <div class="modal-backdrop" id="pizza-modal">
+    <div class="modal pizza-modal">
+      <div class="modal-head">
+        <div><h3 id="pz-title">Monte sua pizza</h3><small class="muted" id="pz-subtitle"></small></div>
+        <button type="button" class="icon-btn" data-close="pizza-modal" data-icon="close"></button>
+      </div>
+      <div class="modal-body" id="pz-body"></div>
+      <div class="modal-foot pz-foot">
+        <div class="qty-box">
+          <button type="button" id="pz-dec">−</button>
+          <span id="pz-qty">1</span>
+          <button type="button" id="pz-inc">+</button>
+        </div>
+        <button type="button" class="btn" id="pz-add" style="flex:1">Adicionar à sacola</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- modal de troca de loja na sacola -->
+  <div class="modal-backdrop" id="swap-modal">
+    <div class="modal" style="max-width:440px">
+      <div class="modal-head"><h3>Limpar sacola?</h3><button type="button" class="icon-btn" data-close="swap-modal" data-icon="close"></button></div>
+      <div class="modal-body">
+        <p style="margin:0">Sua sacola já tem itens de <b id="swap-other"></b>. A sacola aceita itens de apenas 1 estabelecimento por vez.</p>
+        <p class="muted" style="margin:10px 0 0;font-size:14px">Deseja limpar a sacola anterior para adicionar este item?</p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-outline" data-close="swap-modal">Manter anterior</button>
+        <button type="button" class="btn" id="swap-confirm">Limpar e adicionar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- gaveta da sacola -->
+  <div class="drawer-backdrop" id="bag-backdrop"></div>
+  <aside class="bag-drawer" id="bag-drawer" aria-hidden="true">
+    <div class="bag-head">
+      <div><h3>Sua sacola</h3><small class="muted" id="bag-store-name"></small></div>
+      <button type="button" class="icon-btn" id="close-bag" data-icon="close"></button>
+    </div>
+    <div class="bag-body" id="bag-body"></div>
+    <div class="bag-foot hidden" id="bag-foot"></div>
+  </aside>
 
   <!-- modal de informações -->
   <div class="modal-backdrop" id="info-modal">

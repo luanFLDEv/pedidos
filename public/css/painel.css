@@ -120,6 +120,16 @@
 .photo-actions .btn { flex: 1; }
 .hint-box { font-size: 13px; color: var(--muted); background: #fafafa; border-radius: 8px; padding: 10px 12px; margin: 12px 0 0; }
 
+/* pizzas no painel */
+.row-between { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.size-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid #f3f3f3; }
+.size-row:last-child { border-bottom: 0; }
+.size-row > div:first-child { flex: 1; }
+.size-row strong { color: var(--text-strong); display: block; }
+.size-row span { font-size: 13px; color: var(--muted); }
+.size-prices { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
+.size-price-item label { font-size: 12.5px; color: var(--muted); font-weight: 500; display: block; margin-bottom: 4px; }
+
 @media (max-width: 1000px) {
   .stats { grid-template-columns: repeat(2, 1fr); }
   .toolbar-actions { margin-left: 0; }

@@ -300,6 +300,23 @@ const STORES = [
     hours: makeHours('17:30', '02:00'),
     logoKey: 'pizza_logo',
     bannerKey: 'pizza_banner',
+    pizza: {
+      pricing: 'max',
+      sizes: [
+        { key: 'broto', name: 'Broto', slices: 4, max_flavors: 1 },
+        { key: 'media', name: 'Média', slices: 6, max_flavors: 2 },
+        { key: 'grande', name: 'Grande', slices: 8, max_flavors: 2 },
+        { key: 'familia', name: 'Família', slices: 12, max_flavors: 4 },
+      ],
+      flavors: [
+        { name: 'Margherita', category: 'Tradicionais', desc: 'Molho de tomate italiano, mussarela fresca, manjericão e azeite.', img: 'pizza_marg', prices: { broto: 3290, media: 4490, grande: 5490, familia: 6890 } },
+        { name: 'Calabresa', category: 'Tradicionais', desc: 'Calabresa fatiada, cebola roxa, azeitonas pretas e orégano.', img: 'pizza_calabresa', prices: { broto: 3190, media: 4290, grande: 5290, familia: 6690 } },
+        { name: 'Quatro Queijos', category: 'Tradicionais', desc: 'Mussarela, provolone, parmesão e gorgonzola.', img: 'pizza_quatro', prices: { broto: 3590, media: 4890, grande: 5990, familia: 7490 } },
+        { name: 'Pepperoni Especial', category: 'Especiais', desc: 'Pepperoni artesanal crocante com borda recheada de catupiry.', img: 'pizza_pep', prices: { broto: 3890, media: 5290, grande: 6490, familia: 7990 } },
+        { name: 'Suprema da Casa', category: 'Especiais', desc: 'Linguiça italiana, cogumelos frescos, azeitonas e mussarela.', img: 'pizza_suprema', prices: { broto: 3990, media: 5490, grande: 6690, familia: 8290 } },
+        { name: 'Rúcula com Tomate Seco', category: 'Especiais', desc: 'Mussarela de búfala, tomate seco e rúcula fresca.', img: 'pizza_rucula', prices: { broto: 3790, media: 5090, grande: 6190, familia: 7690 } },
+      ],
+    },
     categories: [
       {
         name: 'Pizzas Tradicionais',
@@ -360,6 +377,7 @@ async function run() {
       for (const c of s.categories) {
         for (const p of c.items) updProd.run(localImages[p.img], existing.id, p.name);
       }
+      if (s.pizza) seedPizza(existing.id, s.pizza, localImages);
       console.log(`↻ Atualizada: ${s.name} (${s.email})`);
       continue;
     }
@@ -388,9 +406,31 @@ async function run() {
         insertProd.run(rid, catId, p.name, p.desc, p.price, p.promo, localImages[p.img], p.featured, p.serves, pi);
       });
     });
+    if (s.pizza) seedPizza(rid, s.pizza, localImages);
 
     console.log(`✔ Criada: ${s.name} (${s.email} / 123456) → /loja/${s.slug}`);
   }
+}
+
+function seedPizza(rid, pizza, localImages) {
+  db.prepare('UPDATE restaurants SET pizza_enabled = 1, pizza_pricing = ? WHERE id = ?').run(pizza.pricing || 'max', rid);
+  const hasSizes = db.prepare('SELECT COUNT(*) AS n FROM pizza_sizes WHERE restaurant_id = ?').get(rid).n;
+  if (hasSizes > 0) return;
+
+  const insSize = db.prepare('INSERT INTO pizza_sizes (restaurant_id, name, slices, max_flavors, position) VALUES (?, ?, ?, ?, ?)');
+  const sizeIds = {};
+  pizza.sizes.forEach((sz, idx) => {
+    sizeIds[sz.key] = Number(insSize.run(rid, sz.name, sz.slices, sz.max_flavors, idx).lastInsertRowid);
+  });
+
+  const insFlavor = db.prepare('INSERT INTO pizza_flavors (restaurant_id, name, description, category, image, prices, position) VALUES (?, ?, ?, ?, ?, ?, ?)');
+  pizza.flavors.forEach((fl, idx) => {
+    const pricesById = {};
+    for (const [k, v] of Object.entries(fl.prices)) {
+      if (sizeIds[k]) pricesById[sizeIds[k]] = v;
+    }
+    insFlavor.run(rid, fl.name, fl.desc, fl.category, localImages[fl.img], JSON.stringify(pricesById), idx);
+  });
 }
 
 run().catch((err) => {

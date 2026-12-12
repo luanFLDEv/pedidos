@@ -93,6 +93,8 @@ function publicRestaurant(r) {
     ...rest,
     hours,
     paused: !!r.paused,
+    pizza_enabled: !!r.pizza_enabled,
+    pizza_pricing: r.pizza_pricing === 'avg' ? 'avg' : 'max',
     is_open: isOpenNow(hours, !!r.paused),
     status_text: nextOpeningText(hours, !!r.paused),
   };
@@ -106,6 +108,9 @@ const safeJSON = (s, fb) => { try { return JSON.parse(s); } catch { return fb; }
 
 function mapProduct(p) {
   return { ...p, featured: !!p.featured, available: !!p.available };
+}
+function mapFlavor(f) {
+  return { ...f, prices: safeJSON(f.prices, {}), featured: !!f.featured, available: !!f.available };
 }
 
 // ---------------------------------------------------------------- uploads
@@ -200,6 +205,8 @@ app.put('/api/me', auth, (req, res) => {
     }
   }
   if (b.paused !== undefined) fields.paused = bool(b.paused);
+  if (b.pizza_enabled !== undefined) fields.pizza_enabled = bool(b.pizza_enabled);
+  if (b.pizza_pricing !== undefined) fields.pizza_pricing = b.pizza_pricing === 'avg' ? 'avg' : 'max';
   if (b.hours !== undefined) {
     const h = {};
     for (let d = 0; d < 7; d++) {
@@ -363,6 +370,124 @@ app.delete('/api/products/:id', auth, (req, res) => {
   res.json({ ok: true });
 });
 
+// ---------------------------------------------------------------- pizzas (tamanhos e sabores)
+app.get('/api/pizza/sizes', auth, (req, res) => {
+  res.json(db.prepare('SELECT * FROM pizza_sizes WHERE restaurant_id = ? ORDER BY position, id').all(req.restaurantId));
+});
+
+app.post('/api/pizza/sizes', auth, (req, res) => {
+  const b = req.body || {};
+  const name = String(b.name || '').trim().slice(0, 60);
+  if (!name) return res.status(400).json({ error: 'Informe o nome do tamanho.' });
+  const slices = Math.max(1, Math.min(32, parseInt(b.slices, 10) || 8));
+  const maxFlavors = Math.max(1, Math.min(6, parseInt(b.max_flavors, 10) || 2));
+  const pos = db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM pizza_sizes WHERE restaurant_id = ?').get(req.restaurantId).p;
+  const info = db.prepare('INSERT INTO pizza_sizes (restaurant_id, name, slices, max_flavors, position) VALUES (?, ?, ?, ?, ?)')
+    .run(req.restaurantId, name, slices, maxFlavors, pos);
+  res.json(db.prepare('SELECT * FROM pizza_sizes WHERE id = ?').get(Number(info.lastInsertRowid)));
+});
+
+app.put('/api/pizza/sizes/:id', auth, (req, res) => {
+  const s = db.prepare('SELECT * FROM pizza_sizes WHERE id = ? AND restaurant_id = ?').get(req.params.id, req.restaurantId);
+  if (!s) return res.status(404).json({ error: 'Tamanho não encontrado.' });
+  const b = req.body || {};
+  const name = b.name !== undefined ? String(b.name).trim().slice(0, 60) : s.name;
+  if (!name) return res.status(400).json({ error: 'Informe o nome do tamanho.' });
+  const slices = b.slices !== undefined ? Math.max(1, Math.min(32, parseInt(b.slices, 10) || 8)) : s.slices;
+  const maxFlavors = b.max_flavors !== undefined ? Math.max(1, Math.min(6, parseInt(b.max_flavors, 10) || 2)) : s.max_flavors;
+  db.prepare('UPDATE pizza_sizes SET name = ?, slices = ?, max_flavors = ? WHERE id = ?').run(name, slices, maxFlavors, s.id);
+  res.json(db.prepare('SELECT * FROM pizza_sizes WHERE id = ?').get(s.id));
+});
+
+app.delete('/api/pizza/sizes/:id', auth, (req, res) => {
+  const info = db.prepare('DELETE FROM pizza_sizes WHERE id = ? AND restaurant_id = ?').run(req.params.id, req.restaurantId);
+  if (!info.changes) return res.status(404).json({ error: 'Tamanho não encontrado.' });
+  res.json({ ok: true });
+});
+
+function parseFlavorPrices(raw) {
+  const obj = typeof raw === 'string' ? safeJSON(raw, {}) : (raw || {});
+  const out = {};
+  for (const [k, v] of Object.entries(obj)) {
+    const c = toCents(v);
+    if (Number.isNaN(c)) throw new Error('Preço inválido em um dos tamanhos.');
+    if (c && c > 0) out[String(k)] = c;
+  }
+  return out;
+}
+
+function readFlavorBody(b, partial) {
+  const out = {};
+  if (b.name !== undefined || !partial) {
+    const name = String(b.name || '').trim();
+    if (!name) throw new Error('Informe o nome do sabor.');
+    out.name = name.slice(0, 120);
+  }
+  if (b.description !== undefined) out.description = String(b.description).trim().slice(0, 1000);
+  if (b.category !== undefined) out.category = String(b.category || 'Tradicionais').trim().slice(0, 60) || 'Tradicionais';
+  if (b.prices !== undefined || !partial) {
+    const prices = parseFlavorPrices(b.prices);
+    if (!Object.keys(prices).length && !partial) throw new Error('Informe o preço em pelo menos um tamanho.');
+    out.prices = JSON.stringify(prices);
+  }
+  if (b.featured !== undefined) out.featured = bool(b.featured);
+  if (b.available !== undefined) out.available = bool(b.available);
+  return out;
+}
+
+app.get('/api/pizza/flavors', auth, (req, res) => {
+  res.json(db.prepare('SELECT * FROM pizza_flavors WHERE restaurant_id = ? ORDER BY position, id').all(req.restaurantId).map(mapFlavor));
+});
+
+app.post('/api/pizza/flavors', auth, upload.single('image'), (req, res) => {
+  try {
+    const data = readFlavorBody(req.body || {}, false);
+    if (req.file) data.image = `/uploads/${req.file.filename}`;
+    data.restaurant_id = req.restaurantId;
+    data.position = db.prepare('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM pizza_flavors WHERE restaurant_id = ?').get(req.restaurantId).p;
+    const keys = Object.keys(data);
+    const info = db.prepare(`INSERT INTO pizza_flavors (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`).run(...keys.map((k) => data[k]));
+    res.json(mapFlavor(db.prepare('SELECT * FROM pizza_flavors WHERE id = ?').get(Number(info.lastInsertRowid))));
+  } catch (e) {
+    if (req.file) removeUpload(`/uploads/${req.file.filename}`);
+    res.status(400).json({ error: e.message });
+  }
+});
+
+app.put('/api/pizza/flavors/:id', auth, upload.single('image'), (req, res) => {
+  const f = db.prepare('SELECT * FROM pizza_flavors WHERE id = ? AND restaurant_id = ?').get(req.params.id, req.restaurantId);
+  if (!f) {
+    if (req.file) removeUpload(`/uploads/${req.file.filename}`);
+    return res.status(404).json({ error: 'Sabor não encontrado.' });
+  }
+  try {
+    const data = readFlavorBody(req.body || {}, true);
+    if (req.file) {
+      removeUpload(f.image);
+      data.image = `/uploads/${req.file.filename}`;
+    } else if (bool(req.body?.remove_image)) {
+      removeUpload(f.image);
+      data.image = null;
+    }
+    const keys = Object.keys(data);
+    if (keys.length) {
+      db.prepare(`UPDATE pizza_flavors SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE id = ?`).run(...keys.map((k) => data[k]), f.id);
+    }
+    res.json(mapFlavor(db.prepare('SELECT * FROM pizza_flavors WHERE id = ?').get(f.id)));
+  } catch (e) {
+    if (req.file) removeUpload(`/uploads/${req.file.filename}`);
+    res.status(400).json({ error: e.message });
+  }
+});
+
+app.delete('/api/pizza/flavors/:id', auth, (req, res) => {
+  const f = db.prepare('SELECT * FROM pizza_flavors WHERE id = ? AND restaurant_id = ?').get(req.params.id, req.restaurantId);
+  if (!f) return res.status(404).json({ error: 'Sabor não encontrado.' });
+  removeUpload(f.image);
+  db.prepare('DELETE FROM pizza_flavors WHERE id = ?').run(f.id);
+  res.json({ ok: true });
+});
+
 // ---------------------------------------------------------------- vitrine pública
 app.get('/api/public/restaurants', (req, res) => {
   const rows = db.prepare('SELECT * FROM restaurants').all().map(publicRestaurant);
@@ -380,7 +505,14 @@ app.get('/api/public/restaurants/:slug', (req, res) => {
   if (!r) return res.status(404).json({ error: 'Loja não encontrada.' });
   const categories = db.prepare('SELECT id, name FROM categories WHERE restaurant_id = ? ORDER BY position, id').all(r.id);
   const products = db.prepare('SELECT * FROM products WHERE restaurant_id = ? AND available = 1 ORDER BY position, id').all(r.id).map(mapProduct);
-  res.json({ restaurant: publicRestaurant(r), categories, products });
+  const sizes = r.pizza_enabled ? db.prepare('SELECT * FROM pizza_sizes WHERE restaurant_id = ? ORDER BY position, id').all(r.id) : [];
+  const flavors = r.pizza_enabled ? db.prepare('SELECT * FROM pizza_flavors WHERE restaurant_id = ? AND available = 1 ORDER BY position, id').all(r.id).map(mapFlavor) : [];
+  res.json({
+    restaurant: publicRestaurant(r),
+    categories,
+    products,
+    pizza: { enabled: !!r.pizza_enabled, pricing: r.pizza_pricing === 'avg' ? 'avg' : 'max', sizes, flavors },
+  });
 });
 
 // ---------------------------------------------------------------- páginas

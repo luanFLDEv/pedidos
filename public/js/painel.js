@@ -4,7 +4,7 @@
 const DAY_NAMES = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0]; // exibe de segunda a domingo
 
-const state = { me: null, categories: [], products: [], filter: 'all', search: '' };
+const state = { me: null, categories: [], products: [], pizzaSizes: [], pizzaFlavors: [], filter: 'all', search: '' };
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 
@@ -30,7 +30,7 @@ function compressImage(file, maxSize = 1200, quality = 0.85) {
 }
 
 // ---------------------------------------------------------------- navegação
-const TITLES = { cardapio: 'Cardápio', perfil: 'Perfil da loja', horarios: 'Horários', conta: 'Conta' };
+const TITLES = { cardapio: 'Cardápio', pizzas: 'Pizzas', perfil: 'Perfil da loja', horarios: 'Horários', conta: 'Conta' };
 function showTab(tab) {
   if (!TITLES[tab]) tab = 'cardapio';
   $$('.tab').forEach((t) => t.classList.toggle('hidden', t.id !== `tab-${tab}`));
@@ -53,14 +53,21 @@ $('#logout').addEventListener('click', async () => {
 // ---------------------------------------------------------------- carregamento
 async function init() {
   try {
-    const [me, categories, products] = await Promise.all([api('/api/me'), api('/api/categories'), api('/api/products')]);
-    Object.assign(state, { me, categories, products });
+    const [me, categories, products, pizzaSizes, pizzaFlavors] = await Promise.all([
+      api('/api/me'),
+      api('/api/categories'),
+      api('/api/products'),
+      api('/api/pizza/sizes'),
+      api('/api/pizza/flavors'),
+    ]);
+    Object.assign(state, { me, categories, products, pizzaSizes, pizzaFlavors });
   } catch (e) {
     if (e.status === 401) return (location.href = '/entrar');
     return toast(e.message, 'error');
   }
   renderHeader();
   renderMenu();
+  renderPizzas();
   fillProfile();
   renderHours();
   $('#acc-email').value = state.me.email;
@@ -492,6 +499,227 @@ $('#password-form').addEventListener('submit', async (e) => {
     e.target.reset();
     toast('Senha alterada!');
   } catch (err) { toast(err.message, 'error'); }
+});
+
+// ---------------------------------------------------------------- pizzas
+function renderPizzas() {
+  $('#pizza-enabled').checked = !!state.me.pizza_enabled;
+  $('#pizza-pricing').value = state.me.pizza_pricing || 'max';
+
+  const sl = $('#sizes-list');
+  if (!state.pizzaSizes.length) {
+    sl.innerHTML = '<p class="muted" style="margin:0">Nenhum tamanho cadastrado. Crie o primeiro (ex.: Grande, 8 fatias, até 2 sabores).</p>';
+  } else {
+    sl.innerHTML = state.pizzaSizes.map((s) => `
+      <div class="size-row" data-sid="${s.id}">
+        <div>
+          <strong>${esc(s.name)}</strong>
+          <span>${s.slices} fatias • até ${s.max_flavors} ${s.max_flavors === 1 ? 'sabor' : 'sabores'}</span>
+        </div>
+        <button class="icon-btn" data-sact="edit" title="Editar">${ICONS.edit}</button>
+        <button class="icon-btn" data-sact="delete" title="Excluir">${ICONS.trash}</button>
+      </div>`).join('');
+  }
+
+  const fl = $('#flavors-list');
+  if (!state.pizzaFlavors.length) {
+    fl.innerHTML = '<p class="muted" style="margin:0">Nenhum sabor cadastrado ainda.</p>';
+  } else {
+    fl.innerHTML = state.pizzaFlavors.map((f) => {
+      const priceTags = state.pizzaSizes
+        .filter((s) => f.prices?.[s.id])
+        .map((s) => `${esc(s.name)}: <b>${money(f.prices[s.id])}</b>`)
+        .join(' • ');
+      return `
+        <div class="prod-row ${f.available ? '' : 'off'}" data-fid="${f.id}">
+          <div class="prod-thumb" data-fact="edit" style="${f.image ? `background-image:url('${esc(f.image)}')` : ''}">${f.image ? '' : ICONS.image}</div>
+          <div class="prod-info" data-fact="edit">
+            <h4>${esc(f.name)} <span class="pill pill-closed">${esc(f.category || 'Tradicionais')}</span>${f.available ? '' : '<span class="pill pill-off">Pausado</span>'}</h4>
+            <p>${esc(f.description) || '<i>Sem descrição</i>'}</p>
+            <div class="muted" style="font-size:12.5px;margin-top:4px">${priceTags || 'Sem preço definido'}</div>
+          </div>
+          <div class="prod-actions">
+            <label class="switch" title="Disponível"><input type="checkbox" data-fact="toggle" ${f.available ? 'checked' : ''} /><span class="slider"></span></label>
+            <button class="icon-btn" data-fact="edit" title="Editar">${ICONS.edit}</button>
+          </div>
+        </div>`;
+    }).join('');
+  }
+}
+
+$('#pizza-enabled').addEventListener('change', async (e) => {
+  try {
+    state.me = await api('/api/me', { method: 'PUT', body: { pizza_enabled: e.target.checked } });
+    toast(state.me.pizza_enabled ? 'Montador de pizzas ativado na loja!' : 'Montador de pizzas desativado.');
+  } catch (err) { e.target.checked = !e.target.checked; toast(err.message, 'error'); }
+});
+
+$('#pizza-pricing').addEventListener('change', async (e) => {
+  try {
+    state.me = await api('/api/me', { method: 'PUT', body: { pizza_pricing: e.target.value } });
+    toast('Regra de preço atualizada!');
+  } catch (err) { toast(err.message, 'error'); }
+});
+
+// Tamanhos
+let editingSize = null;
+const sForm = $('#size-form');
+function openSizeModal(s = null) {
+  editingSize = s;
+  $('#sm-title').textContent = s ? 'Editar tamanho' : 'Novo tamanho';
+  sForm.name.value = s?.name || '';
+  sForm.slices.value = s?.slices || 8;
+  sForm.max_flavors.value = s?.max_flavors || 2;
+  openModal('size-modal');
+  setTimeout(() => sForm.name.focus(), 50);
+}
+$('#new-size').addEventListener('click', () => openSizeModal());
+
+sForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const body = Object.fromEntries(new FormData(sForm));
+  try {
+    if (editingSize) {
+      const upd = await api(`/api/pizza/sizes/${editingSize.id}`, { method: 'PUT', body });
+      state.pizzaSizes = state.pizzaSizes.map((x) => (x.id === upd.id ? upd : x));
+    } else {
+      state.pizzaSizes.push(await api('/api/pizza/sizes', { method: 'POST', body }));
+    }
+    closeModal('size-modal');
+    renderPizzas();
+    toast('Tamanho salvo!');
+  } catch (err) { toast(err.message, 'error'); }
+});
+
+$('#sizes-list').addEventListener('click', async (e) => {
+  const act = e.target.closest('[data-sact]');
+  if (!act) return;
+  const id = Number(act.closest('.size-row').dataset.sid);
+  const s = state.pizzaSizes.find((x) => x.id === id);
+  if (act.dataset.sact === 'edit') openSizeModal(s);
+  if (act.dataset.sact === 'delete') {
+    if (!confirm(`Excluir o tamanho "${s.name}"?`)) return;
+    try {
+      await api(`/api/pizza/sizes/${s.id}`, { method: 'DELETE' });
+      state.pizzaSizes = state.pizzaSizes.filter((x) => x.id !== s.id);
+      renderPizzas();
+      toast('Tamanho excluído');
+    } catch (err) { toast(err.message, 'error'); }
+  }
+});
+
+// Sabores
+const fForm = $('#flavor-form');
+let editingFlavor = null;
+let pendingFlavorImg = null;
+let removeFlavorImg = false;
+
+function setFlavorPhoto(src) {
+  $('#fm-img').classList.toggle('hidden', !src);
+  $('#f-photo-empty').classList.toggle('hidden', !!src);
+  $('#f-photo-actions').classList.toggle('hidden', !src);
+  if (src) $('#fm-img').src = src;
+}
+
+function openFlavorModal(f = null) {
+  if (!state.pizzaSizes.length) return toast('Cadastre pelo menos um tamanho antes de criar sabores.', 'error');
+  editingFlavor = f;
+  pendingFlavorImg = null;
+  removeFlavorImg = false;
+  fForm.reset();
+  $('#fm-title').textContent = f ? 'Editar sabor' : 'Novo sabor';
+  $('#fm-delete').classList.toggle('hidden', !f);
+  fForm.name.value = f?.name || '';
+  fForm.category.value = f?.category || 'Tradicionais';
+  fForm.description.value = f?.description || '';
+  fForm.available.checked = f ? f.available : true;
+
+  $('#fm-prices').innerHTML = state.pizzaSizes.map((s) => `
+    <div class="size-price-item">
+      <label>${esc(s.name)} (${s.slices} fat.)</label>
+      <div class="input-prefix"><span>R$</span><input type="text" inputmode="numeric" class="money flavor-price" data-sid="${s.id}" value="${centsToInput(f?.prices?.[s.id])}" placeholder="0,00" /></div>
+    </div>`).join('');
+  $$('.flavor-price', fForm).forEach(moneyMask);
+
+  setFlavorPhoto(f?.image || null);
+  openModal('flavor-modal');
+  setTimeout(() => fForm.name.focus(), 50);
+}
+$('#new-flavor').addEventListener('click', () => openFlavorModal());
+
+const fDrop = $('#f-photo-drop');
+fDrop.addEventListener('click', () => $('#fm-file').click());
+$('#fm-change').addEventListener('click', () => $('#fm-file').click());
+$('#fm-remove').addEventListener('click', () => { pendingFlavorImg = null; removeFlavorImg = true; setFlavorPhoto(null); });
+$('#fm-file').addEventListener('change', (e) => { if (e.target.files[0]) pickFlavorImg(e.target.files[0]); e.target.value = ''; });
+['dragenter', 'dragover'].forEach((ev) => fDrop.addEventListener(ev, (e) => { e.preventDefault(); fDrop.classList.add('drag'); }));
+['dragleave', 'drop'].forEach((ev) => fDrop.addEventListener(ev, (e) => { e.preventDefault(); fDrop.classList.remove('drag'); }));
+fDrop.addEventListener('drop', (e) => { const f = e.dataTransfer.files[0]; if (f) pickFlavorImg(f); });
+
+async function pickFlavorImg(file) {
+  if (!file.type.startsWith('image/')) return toast('Escolha um arquivo de imagem.', 'error');
+  pendingFlavorImg = await compressImage(file, 1000);
+  removeFlavorImg = false;
+  setFlavorPhoto(URL.createObjectURL(pendingFlavorImg));
+}
+
+fForm.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const prices = {};
+  $$('.flavor-price', fForm).forEach((inp) => {
+    if (inp.value.trim()) prices[inp.dataset.sid] = inp.value.trim();
+  });
+  const fd = new FormData();
+  fd.append('name', fForm.name.value);
+  fd.append('category', fForm.category.value);
+  fd.append('description', fForm.description.value);
+  fd.append('prices', JSON.stringify(prices));
+  fd.append('available', fForm.available.checked ? '1' : '0');
+  if (pendingFlavorImg) fd.append('image', pendingFlavorImg);
+  if (removeFlavorImg) fd.append('remove_image', '1');
+
+  const btn = $('#fm-save');
+  btn.disabled = true;
+  try {
+    if (editingFlavor) {
+      const upd = await api(`/api/pizza/flavors/${editingFlavor.id}`, { method: 'PUT', form: fd });
+      state.pizzaFlavors = state.pizzaFlavors.map((x) => (x.id === upd.id ? upd : x));
+    } else {
+      state.pizzaFlavors.push(await api('/api/pizza/flavors', { method: 'POST', form: fd }));
+    }
+    closeModal('flavor-modal');
+    renderPizzas();
+    toast('Sabor salvo!');
+  } catch (err) { toast(err.message, 'error'); }
+  btn.disabled = false;
+});
+
+$('#fm-delete').addEventListener('click', async () => {
+  if (!editingFlavor || !confirm(`Excluir o sabor "${editingFlavor.name}"?`)) return;
+  try {
+    await api(`/api/pizza/flavors/${editingFlavor.id}`, { method: 'DELETE' });
+    state.pizzaFlavors = state.pizzaFlavors.filter((x) => x.id !== editingFlavor.id);
+    closeModal('flavor-modal');
+    renderPizzas();
+    toast('Sabor excluído');
+  } catch (err) { toast(err.message, 'error'); }
+});
+
+$('#flavors-list').addEventListener('click', (e) => {
+  const act = e.target.closest('[data-fact]');
+  if (!act || act.dataset.fact !== 'edit') return;
+  const f = state.pizzaFlavors.find((x) => x.id === Number(act.closest('.prod-row').dataset.fid));
+  openFlavorModal(f);
+});
+$('#flavors-list').addEventListener('change', async (e) => {
+  if (e.target.dataset.fact !== 'toggle') return;
+  const f = state.pizzaFlavors.find((x) => x.id === Number(e.target.closest('.prod-row').dataset.fid));
+  try {
+    const upd = await api(`/api/pizza/flavors/${f.id}`, { method: 'PUT', body: { available: e.target.checked } });
+    state.pizzaFlavors = state.pizzaFlavors.map((x) => (x.id === upd.id ? upd : x));
+    renderPizzas();
+    toast(upd.available ? 'Sabor disponível' : 'Sabor pausado');
+  } catch (err) { toast(err.message, 'error'); renderPizzas(); }
 });
 
 init();

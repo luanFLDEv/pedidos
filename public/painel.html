@@ -20,6 +20,7 @@
       </div>
       <nav class="side-nav">
         <a data-tab="cardapio" class="active"><span data-icon="menu"></span>Cardápio</a>
+        <a data-tab="pizzas"><span data-icon="pizza"></span>Pizzas</a>
         <a data-tab="perfil"><span data-icon="store"></span>Perfil da loja</a>
         <a data-tab="horarios"><span data-icon="clock"></span>Horários</a>
         <a data-tab="conta"><span data-icon="user"></span>Conta</a>
@@ -133,6 +134,43 @@
         </form>
       </section>
 
+      <!-- -------- PIZZAS -------- -->
+      <section class="tab hidden" id="tab-pizzas">
+        <div class="panel">
+          <div class="panel-head">
+            <h2>Montador de pizzas (multi-sabores)</h2>
+            <p class="muted">Permita que o cliente escolha o tamanho da pizza e monte com 1 ou mais sabores.</p>
+          </div>
+          <label class="check-line">
+            <span class="switch"><input type="checkbox" id="pizza-enabled" /><span class="slider"></span></span>
+            <div><strong>Ativar montador de pizzas na loja</strong><small>Exibe a seção "Monte sua pizza" no topo da sua loja pública.</small></div>
+          </label>
+          <div class="field" style="margin:12px 0 0;max-width:360px">
+            <label>Regra de preço com mais de 1 sabor</label>
+            <select id="pizza-pricing">
+              <option value="max">Pelo sabor de maior valor (padrão)</option>
+              <option value="avg">Pela média dos sabores escolhidos</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head row-between">
+            <div><h2>Tamanhos</h2><p class="muted">Defina os tamanhos, quantas fatias e até quantos sabores o cliente pode escolher.</p></div>
+            <button class="btn btn-sm" id="new-size"><span data-icon="plus" class="ic-sm"></span>Novo tamanho</button>
+          </div>
+          <div id="sizes-list"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head row-between">
+            <div><h2>Sabores</h2><p class="muted">Cadastre os sabores com foto e o preço em cada tamanho.</p></div>
+            <button class="btn btn-sm" id="new-flavor"><span data-icon="plus" class="ic-sm"></span>Novo sabor</button>
+          </div>
+          <div id="flavors-list"></div>
+        </div>
+      </section>
+
       <!-- -------- CONTA -------- -->
       <section class="tab hidden" id="tab-conta">
         <div class="panel">
@@ -209,6 +247,71 @@
       <div class="modal-foot">
         <button type="button" class="btn btn-outline" data-close="category-modal">Cancelar</button>
         <button type="submit" class="btn">Salvar</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ================= MODAL TAMANHO DE PIZZA ================= -->
+  <div class="modal-backdrop" id="size-modal">
+    <form class="modal" id="size-form" style="max-width:460px">
+      <div class="modal-head"><h3 id="sm-title">Novo tamanho</h3><button type="button" class="icon-btn" data-close="size-modal" data-icon="close"></button></div>
+      <div class="modal-body">
+        <div class="field"><label>Nome do tamanho *</label><input type="text" name="name" required maxlength="60" placeholder="Ex.: Grande, Média, Broto" /></div>
+        <div class="row">
+          <div class="field"><label>Fatias</label><input type="number" name="slices" min="1" max="32" value="8" required /></div>
+          <div class="field"><label>Máximo de sabores *</label><input type="number" name="max_flavors" min="1" max="6" value="2" required /></div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-outline" data-close="size-modal">Cancelar</button>
+        <button type="submit" class="btn">Salvar</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- ================= MODAL SABOR DE PIZZA ================= -->
+  <div class="modal-backdrop" id="flavor-modal">
+    <form class="modal modal-wide" id="flavor-form">
+      <div class="modal-head"><h3 id="fm-title">Novo sabor</h3><button type="button" class="icon-btn" data-close="flavor-modal" data-icon="close"></button></div>
+      <div class="modal-body">
+        <div class="pm-grid">
+          <div>
+            <div class="photo-drop" id="f-photo-drop">
+              <img id="fm-img" class="hidden" alt="" />
+              <div class="photo-empty" id="f-photo-empty"><span data-icon="camera"></span><b>Adicionar foto</b><small>JPG, PNG ou WEBP</small></div>
+              <input type="file" accept="image/*" id="fm-file" hidden />
+            </div>
+            <div class="photo-actions hidden" id="f-photo-actions">
+              <button type="button" class="btn btn-sm btn-outline" id="fm-change">Trocar</button>
+              <button type="button" class="btn btn-sm btn-danger" id="fm-remove">Remover</button>
+            </div>
+          </div>
+          <div>
+            <div class="row">
+              <div class="field"><label>Nome do sabor *</label><input type="text" name="name" required maxlength="120" placeholder="Ex.: Calabresa Especial" /></div>
+              <div class="field"><label>Categoria</label>
+                <select name="category">
+                  <option>Tradicionais</option><option>Especiais</option><option>Doces</option><option>Vegetarianas</option>
+                </select>
+              </div>
+            </div>
+            <div class="field"><label>Ingredientes / descrição</label><textarea name="description" maxlength="1000" placeholder="Molho italiano, mussarela, calabresa fatiada…"></textarea></div>
+            <div class="field">
+              <label>Preço por tamanho</label>
+              <div class="size-prices" id="fm-prices"></div>
+              <span class="hint">Deixe em branco se não vender nesse tamanho.</span>
+            </div>
+            <label class="check-line">
+              <span class="switch"><input type="checkbox" name="available" checked /><span class="slider"></span></span>
+              <div><strong>Sabor disponível</strong><small>Desative quando faltar algum ingrediente.</small></div>
+            </label>
+          </div>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-danger hidden" id="fm-delete" style="margin-right:auto">Excluir</button>
+        <button type="button" class="btn btn-outline" data-close="flavor-modal">Cancelar</button>
+        <button type="submit" class="btn" id="fm-save">Salvar sabor</button>
       </div>
     </form>
   </div>

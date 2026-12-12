@@ -72,6 +72,38 @@ CREATE TABLE IF NOT EXISTS products (
 
 CREATE INDEX IF NOT EXISTS idx_products_restaurant ON products(restaurant_id);
 CREATE INDEX IF NOT EXISTS idx_categories_restaurant ON categories(restaurant_id);
+
+-- Pizzas: tamanhos (ex.: Broto 4 fatias, até 1 sabor) e sabores com preço por tamanho
+CREATE TABLE IF NOT EXISTS pizza_sizes (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  restaurant_id INTEGER NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+  name          TEXT NOT NULL,
+  slices        INTEGER DEFAULT 8,
+  max_flavors   INTEGER DEFAULT 2,
+  position      INTEGER DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS pizza_flavors (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  restaurant_id INTEGER NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+  name          TEXT NOT NULL,
+  description   TEXT DEFAULT '',
+  category      TEXT DEFAULT 'Tradicionais',
+  image         TEXT,
+  prices        TEXT DEFAULT '{}',      -- { "<size_id>": centavos }
+  featured      INTEGER DEFAULT 0,
+  available     INTEGER DEFAULT 1,
+  position      INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_flavors_restaurant ON pizza_flavors(restaurant_id);
 `);
+
+// Migrações simples: adiciona colunas novas em bancos já existentes
+function addColumn(table, column, def) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+  if (!cols.includes(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${def}`);
+}
+addColumn('restaurants', 'pizza_enabled', 'INTEGER DEFAULT 0');
+addColumn('restaurants', 'pizza_pricing', "TEXT DEFAULT 'max'"); // 'max' = sabor mais caro | 'avg' = média
 
 module.exports = { db, DEFAULT_HOURS };
