@@ -52,6 +52,23 @@ $('#logout').addEventListener('click', async () => {
 });
 
 // ---------------------------------------------------------------- carregamento
+// Aviso fixo quando é o restaurante de demonstração
+function renderDemoBanner() {
+  if (!state.me?.demo || document.getElementById('demo-banner')) return;
+  const bar = document.createElement('div');
+  bar.id = 'demo-banner';
+  bar.className = 'demo-banner';
+  bar.innerHTML = `<span><b>Modo demonstração.</b> Fique à vontade para testar: fotos, exclusões e senha estão travadas.
+    Para ver um pedido chegando, faça um na <a href="/loja/${encodeURIComponent(state.me.slug)}" target="_blank" rel="noopener">página da loja</a>.</span>
+    <a class="btn" href="/entrar?modo=cadastro" id="demo-signup">Cadastrar meu restaurante</a>`;
+  document.querySelector('.topbar').after(bar);
+  bar.querySelector('#demo-signup').addEventListener('click', async (e) => {
+    e.preventDefault();
+    try { await api('/api/auth/logout', { method: 'POST' }); } catch {}
+    location.href = '/entrar?modo=cadastro';
+  });
+}
+
 async function init() {
   try {
     const [me, categories, products, pizzaSizes, pizzaFlavors, orders] = await Promise.all([
@@ -68,6 +85,7 @@ async function init() {
     return toast(e.message, 'error');
   }
   renderHeader();
+  renderDemoBanner();
   renderOrders();
   connectOrderStream();
   renderMenu();

@@ -24,7 +24,7 @@
     .side li span.ic { width: 34px; height: 34px; border-radius: 9px; background: rgba(255,255,255,.16); display: grid; place-items: center; flex-shrink: 0; }
     .side li span.ic svg { width: 18px; height: 18px; }
     .side small { opacity: .7; position: relative; z-index: 1; }
-    .main { display: flex; align-items: center; justify-content: center; padding: 40px 24px; }
+    .main { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 40px 24px; }
     .card { width: 100%; max-width: 400px; }
     .card h2 { font-size: 26px; margin-bottom: 6px; }
     .card .sub { color: var(--muted); margin: 0 0 26px; }
@@ -33,6 +33,10 @@
     .pw-wrap { position: relative; }
     .pw-wrap button { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); background: none; border: 0; color: var(--muted); font-size: 13px; cursor: pointer; font-weight: 600; }
     @media (max-width: 900px) { body { grid-template-columns: 1fr; } .side { display: none; } }
+  </style>
+  <style>
+    .demo-card { margin-top: 24px; padding-top: 22px; border-top: 1px solid #ececec; }
+    .demo-card h3 { margin: 0 0 4px; font-size: 17px; }
   </style>
 </head>
 <body>
@@ -64,6 +68,14 @@
       <div class="switch-mode">Ainda não tem conta? <a data-mode="cadastro">Cadastre seu restaurante</a></div>
     </form>
 
+    <!-- DEMONSTRAÇÃO -->
+    <div class="card demo-card" id="demo-card">
+      <h3>Só quer conhecer?</h3>
+      <p class="sub">Entre no painel de um restaurante de exemplo, sem cadastro.</p>
+      <div class="alert alert-error" id="demo-err"></div>
+      <button class="btn btn-outline btn-block" type="button" id="demo-btn">Entrar no restaurante demo</button>
+    </div>
+
     <!-- CADASTRO -->
     <form class="card hidden" id="register-form" autocomplete="on">
       <h2>Cadastre seu restaurante</h2>
@@ -88,10 +100,17 @@
     function setMode(mode) {
       const reg = mode === 'cadastro';
       regForm.classList.toggle('hidden', !reg);
+      document.getElementById('demo-card').classList.toggle('hidden', reg);
       loginForm.classList.toggle('hidden', reg);
       history.replaceState(null, '', reg ? '/entrar?modo=cadastro' : '/entrar');
     }
     setMode(new URLSearchParams(location.search).get('modo'));
+    document.getElementById('demo-btn').addEventListener('click', async (e) => {
+      const err = document.getElementById('demo-err');
+      e.target.disabled = true; err.classList.remove('show');
+      try { await api('/api/auth/demo', { method: 'POST' }); location.href = '/painel'; }
+      catch (x) { err.textContent = x.message; err.classList.add('show'); e.target.disabled = false; }
+    });
     document.querySelectorAll('[data-mode]').forEach((a) => a.addEventListener('click', () => setMode(a.dataset.mode)));
     document.querySelectorAll('.pw-toggle').forEach((b) => b.addEventListener('click', () => {
       const i = b.previousElementSibling; const show = i.type === 'password';

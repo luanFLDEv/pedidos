@@ -41,6 +41,7 @@ O diferencial de quem vende mais ali dentro é simples e visual:
   - **Envio duplo:** ao finalizar, o pedido é **salvo no painel do restaurante em tempo real** e **também abre o WhatsApp da loja** com o resumo completo formatado.
 
 ### C. Área do Restaurante (`/entrar` e `/painel`)
+- **Restaurante demo (`/entrar`):** botão que entra na conta `demo@demo.com` sem cadastro; senha, fotos, exclusões e link da loja ficam travados (`noDemo` em `app.js`).
 - **Login e Cadastro (`/entrar`):** e-mail e senha (hash `scrypt` + salt) com sessão em cookie `httpOnly` (30 dias).
 - **Pedidos (`/painel#pedidos`) — tela inicial do painel:**
   - **Quadro estilo cozinha** com 3 colunas (`Novos`, `Em preparo`, `Saiu / Pronto`) e comandas individuais com código (`#1001`), etiqueta `ENTREGA` / `RETIRADA`, cronômetro ao vivo, link direto para o WhatsApp do cliente, observações e **botão de imprimir comanda (`🖨`)** formatado para impressora térmica.
