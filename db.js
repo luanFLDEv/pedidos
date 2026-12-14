@@ -96,6 +96,28 @@ CREATE TABLE IF NOT EXISTS pizza_flavors (
   position      INTEGER DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_flavors_restaurant ON pizza_flavors(restaurant_id);
+
+-- Pedidos recebidos pela loja (também enviados para o WhatsApp)
+CREATE TABLE IF NOT EXISTS orders (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  restaurant_id  INTEGER NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
+  code           INTEGER NOT NULL,
+  customer_name  TEXT NOT NULL,
+  customer_phone TEXT DEFAULT '',
+  delivery_mode  TEXT DEFAULT 'delivery', -- delivery | pickup
+  address        TEXT DEFAULT '',
+  payment_method TEXT DEFAULT 'Pix',
+  change_for     TEXT DEFAULT '',
+  note           TEXT DEFAULT '',
+  items          TEXT NOT NULL,           -- JSON dos itens
+  subtotal       INTEGER NOT NULL,        -- centavos
+  delivery_fee   INTEGER DEFAULT 0,       -- centavos
+  total          INTEGER NOT NULL,        -- centavos
+  status         TEXT DEFAULT 'new',      -- new | preparing | dispatched | done | canceled
+  created_at     TEXT DEFAULT (datetime('now')),
+  updated_at     TEXT DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_orders_restaurant ON orders(restaurant_id, status, id);
 `);
 
 // Migrações simples: adiciona colunas novas em bancos já existentes

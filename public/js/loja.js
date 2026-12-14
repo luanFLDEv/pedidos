@@ -542,6 +542,7 @@ function renderBagDrawer() {
         <button type="button" class="seg-btn ${deliveryMode === 'pickup' ? 'active' : ''}" data-dmode="pickup">Retirar na loja</button>
       </div>
       <div class="field" style="margin-bottom:10px"><label>Seu nome *</label><input type="text" id="c-name" value="${esc(cust.name || '')}" placeholder="Como podemos te chamar?" /></div>
+      <div class="field" style="margin-bottom:10px"><label>Seu WhatsApp *</label><input type="tel" id="c-phone" value="${esc(cust.phone || '')}" placeholder="(11) 99999-9999" /></div>
       <div class="field ${deliveryMode === 'pickup' ? 'hidden' : ''}" style="margin-bottom:10px" id="c-addr-wrap">
         <label>Endereço de entrega *</label><input type="text" id="c-addr" value="${esc(cust.address || '')}" placeholder="Rua, número, bairro e complemento" />
       </div>
@@ -602,26 +603,52 @@ document.getElementById('bag-body').addEventListener('change', (e) => {
   }
 });
 
-document.getElementById('bag-foot').addEventListener('click', (e) => {
-  if (e.target.id !== 'send-wa') return;
+document.getElementById('bag-foot').addEventListener('click', async (e) => {
+  const btn = e.target.closest('#send-wa');
+  if (!btn) return;
   const name = document.getElementById('c-name').value.trim();
+  const cPhone = document.getElementById('c-phone').value.trim();
   const address = document.getElementById('c-addr').value.trim();
   const change = document.getElementById('c-change').value.trim();
   const orderNote = document.getElementById('c-note').value.trim();
 
   if (!name) return toast('Informe seu nome para enviar o pedido.', 'error');
+  if (!cPhone) return toast('Informe seu WhatsApp para contato.', 'error');
   if (deliveryMode === 'delivery' && !address) return toast('Informe o endereço de entrega.', 'error');
 
-  localStorage.setItem(CUSTOMER_KEY, JSON.stringify({ name, address }));
+  localStorage.setItem(CUSTOMER_KEY, JSON.stringify({ name, phone: cPhone, address }));
 
-  const sub = bag.items.reduce((s, it) => s + it.unitPrice * it.qty, 0);
-  const fee = deliveryMode === 'delivery' ? (bag.deliveryFee || 0) : 0;
-  const total = sub + fee;
+  btn.disabled = true;
+  btn.textContent = 'Enviando pedido…';
 
+  let created;
+  try {
+    created = await api(`/api/public/restaurants/${encodeURIComponent(bag.restaurantSlug)}/orders`, {
+      method: 'POST',
+      body: {
+        customer_name: name,
+        customer_phone: cPhone,
+        delivery_mode: deliveryMode,
+        address,
+        payment_method: payMethod,
+        change_for: change,
+        note: orderNote,
+        items: bag.items,
+      },
+    });
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = 'Enviar pedido pelo WhatsApp';
+    return toast(err.message, 'error');
+  }
+
+  const sub = created.subtotal;
+  const fee = created.delivery_fee;
+  const total = created.total;
   const lines = [
-    `*Novo pedido — ${bag.restaurantName}*`,
+    `*Pedido #${created.code} — ${bag.restaurantName}*`,
     '',
-    ...bag.items.map((it) => {
+    ...created.items.map((it) => {
       let l = `• ${it.qty}x *${it.name}* — ${money(it.unitPrice * it.qty)}`;
       if (it.details) l += `\n   Sabores: ${it.details}`;
       if (it.note) l += `\n   Obs.: ${it.note}`;
@@ -632,16 +659,29 @@ document.getElementById('bag-foot').addEventListener('click', (e) => {
     deliveryMode === 'delivery' ? `Entrega: ${fee ? money(fee) : 'Grátis'}` : 'Retirada no balcão',
     `*Total: ${money(total)}*`,
     '',
-    `Cliente: ${name}`,
+    `Cliente: ${name} (${cPhone})`,
     deliveryMode === 'delivery' ? `Endereço: ${address}` : 'Retirada na loja',
     `Pagamento: ${payMethod}${payMethod === 'Dinheiro' && change ? ` (troco p/ ${change})` : ''}`,
     orderNote ? `Obs.: ${orderNote}` : '',
   ].filter((x) => x !== '');
 
-  const phone = (bag.phone || '').replace(/\D/g, '');
-  if (!phone) return toast('Esta loja ainda não cadastrou um número de WhatsApp.', 'error');
-  const waNumber = phone.length <= 11 ? `55${phone}` : phone;
-  window.open(`https://wa.me/${waNumber}?text=${encodeURIComponent(lines.join('\n'))}`, '_blank', 'noopener');
+  const storePhone = (bag.phone || '').replace(/\D/g, '');
+  const waUrl = storePhone ? `https://wa.me/${storePhone.length <= 11 ? `55${storePhone}` : storePhone}?text=${encodeURIComponent(lines.join('\n'))}` : '';
+
+  bag.items = [];
+  saveBag(bag);
+
+  document.getElementById('bag-foot').classList.add('hidden');
+  document.getElementById('bag-body').innerHTML = `
+    <div class="empty" style="padding:36px 12px">
+      <div class="pill pill-open" style="font-size:14px;padding:6px 14px;margin-bottom:14px">Pedido #${created.code} recebido!</div>
+      <h3>Pedido enviado para o restaurante</h3>
+      <p>O estabelecimento já recebeu seu pedido no painel.</p>
+      ${waUrl ? `<a class="btn btn-block" href="${waUrl}" target="_blank" rel="noopener" style="margin-top:16px">Enviar também no WhatsApp</a>` : ''}
+      <button type="button" class="btn btn-outline btn-block" id="bag-done-close" style="margin-top:10px">Voltar ao cardápio</button>
+    </div>`;
+  document.getElementById('bag-done-close').onclick = closeBag;
+  if (waUrl) window.open(waUrl, '_blank', 'noopener');
 });
 
 // ---------------------------------------------------------------- Modal Info

@@ -488,6 +488,106 @@ app.delete('/api/pizza/flavors/:id', auth, (req, res) => {
   res.json({ ok: true });
 });
 
+// ---------------------------------------------------------------- pedidos + SSE (tempo real)
+const orderStreams = new Map(); // restaurantId -> Set<res>
+function emitOrder(restaurantId, event, payload) {
+  const clients = orderStreams.get(restaurantId);
+  if (!clients) return;
+  const msg = `event: ${event}\ndata: ${JSON.stringify(payload)}\n\n`;
+  clients.forEach((res) => res.write(msg));
+}
+
+function mapOrder(o) {
+  return { ...o, items: safeJSON(o.items, []) };
+}
+
+const ORDER_STATUSES = new Set(['new', 'preparing', 'dispatched', 'done', 'canceled']);
+
+app.get('/api/orders/stream', auth, (req, res) => {
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache');
+  res.setHeader('Connection', 'keep-alive');
+  res.flushHeaders?.();
+  res.write('event: ping\ndata: ok\n\n');
+
+  if (!orderStreams.has(req.restaurantId)) orderStreams.set(req.restaurantId, new Set());
+  const set = orderStreams.get(req.restaurantId);
+  set.add(res);
+
+  const timer = setInterval(() => res.write(': keepalive\n\n'), 25000);
+  req.on('close', () => {
+    clearInterval(timer);
+    set.delete(res);
+  });
+});
+
+app.get('/api/orders', auth, (req, res) => {
+  const rows = db.prepare('SELECT * FROM orders WHERE restaurant_id = ? ORDER BY id DESC LIMIT 100').all(req.restaurantId);
+  res.json(rows.map(mapOrder));
+});
+
+app.put('/api/orders/:id/status', auth, (req, res) => {
+  const status = String(req.body?.status || '');
+  if (!ORDER_STATUSES.has(status)) return res.status(400).json({ error: 'Status inválido.' });
+  const o = db.prepare('SELECT * FROM orders WHERE id = ? AND restaurant_id = ?').get(req.params.id, req.restaurantId);
+  if (!o) return res.status(404).json({ error: 'Pedido não encontrado.' });
+
+  db.prepare("UPDATE orders SET status = ?, updated_at = datetime('now') WHERE id = ?").run(status, o.id);
+  const updated = mapOrder(db.prepare('SELECT * FROM orders WHERE id = ?').get(o.id));
+  emitOrder(req.restaurantId, 'order_updated', updated);
+  res.json(updated);
+});
+
+app.post('/api/public/restaurants/:slug/orders', (req, res) => {
+  const r = db.prepare('SELECT * FROM restaurants WHERE slug = ?').get(req.params.slug);
+  if (!r) return res.status(404).json({ error: 'Loja não encontrada.' });
+  const hours = safeJSON(r.hours, {});
+  if (!isOpenNow(hours, !!r.paused)) return res.status(400).json({ error: 'A loja está fechada no momento.' });
+
+  const b = req.body || {};
+  const customerName = String(b.customer_name || '').trim().slice(0, 100);
+  const customerPhone = String(b.customer_phone || '').trim().slice(0, 30);
+  const deliveryMode = b.delivery_mode === 'pickup' ? 'pickup' : 'delivery';
+  const address = String(b.address || '').trim().slice(0, 300);
+  const paymentMethod = String(b.payment_method || 'Pix').trim().slice(0, 40);
+  const changeFor = String(b.change_for || '').trim().slice(0, 40);
+  const note = String(b.note || '').trim().slice(0, 300);
+  const rawItems = Array.isArray(b.items) ? b.items : [];
+
+  if (!customerName) return res.status(400).json({ error: 'Informe seu nome.' });
+  if (deliveryMode === 'delivery' && !address) return res.status(400).json({ error: 'Informe o endereço de entrega.' });
+  if (!rawItems.length) return res.status(400).json({ error: 'A sacola está vazia.' });
+
+  const items = rawItems.slice(0, 50).map((it) => {
+    const qty = Math.max(1, Math.min(50, parseInt(it.qty, 10) || 1));
+    const unitPrice = Math.max(0, Math.round(Number(it.unitPrice) || 0));
+    return {
+      name: String(it.name || 'Item').slice(0, 120),
+      details: String(it.details || '').slice(0, 300),
+      note: String(it.note || '').slice(0, 200),
+      qty,
+      unitPrice,
+    };
+  });
+
+  const subtotal = items.reduce((s, it) => s + it.unitPrice * it.qty, 0);
+  if (deliveryMode === 'delivery' && r.min_order > 0 && subtotal < r.min_order) {
+    return res.status(400).json({ error: 'O pedido não atingiu o valor mínimo para entrega.' });
+  }
+  const deliveryFee = deliveryMode === 'delivery' ? (r.delivery_fee || 0) : 0;
+  const total = subtotal + deliveryFee;
+
+  const nextCode = db.prepare('SELECT COALESCE(MAX(code), 1000) + 1 AS c FROM orders WHERE restaurant_id = ?').get(r.id).c;
+  const info = db.prepare(`
+    INSERT INTO orders (restaurant_id, code, customer_name, customer_phone, delivery_mode, address, payment_method, change_for, note, items, subtotal, delivery_fee, total, status)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new')
+  `).run(r.id, nextCode, customerName, customerPhone, deliveryMode, address, paymentMethod, changeFor, note, JSON.stringify(items), subtotal, deliveryFee, total);
+
+  const created = mapOrder(db.prepare('SELECT * FROM orders WHERE id = ?').get(Number(info.lastInsertRowid)));
+  emitOrder(r.id, 'new_order', created);
+  res.json(created);
+});
+
 // ---------------------------------------------------------------- vitrine pública
 app.get('/api/public/restaurants', (req, res) => {
   const rows = db.prepare('SELECT * FROM restaurants').all().map(publicRestaurant);

@@ -19,6 +19,7 @@
         <div><strong id="side-name">…</strong><span id="side-status" class="pill pill-closed"><span class="dot"></span>…</span></div>
       </div>
       <nav class="side-nav">
+        <a data-tab="pedidos"><span data-icon="orders"></span>Pedidos <span class="nav-badge hidden" id="orders-badge">0</span></a>
         <a data-tab="cardapio" class="active"><span data-icon="menu"></span>Cardápio</a>
         <a data-tab="pizzas"><span data-icon="pizza"></span>Pizzas</a>
         <a data-tab="perfil"><span data-icon="store"></span>Perfil da loja</a>
@@ -40,6 +41,32 @@
           <span class="switch"><input type="checkbox" id="store-toggle" /><span class="slider"></span></span>
         </label>
       </header>
+
+      <!-- -------- PEDIDOS -------- -->
+      <section class="tab hidden" id="tab-pedidos">
+        <div class="stats">
+          <div class="stat"><span>Novos</span><strong id="ord-new">0</strong></div>
+          <div class="stat"><span>Em preparo</span><strong id="ord-prep">0</strong></div>
+          <div class="stat"><span>Em entrega / Retirada</span><strong id="ord-disp">0</strong></div>
+          <div class="stat"><span>Concluídos</span><strong id="ord-done">0</strong></div>
+        </div>
+
+        <div class="toolbar">
+          <div class="filters" id="order-filters">
+            <button class="chip active" data-ofilter="active">Em andamento</button>
+            <button class="chip" data-ofilter="new">Novos</button>
+            <button class="chip" data-ofilter="preparing">Em preparo</button>
+            <button class="chip" data-ofilter="dispatched">Saiu / Retirada</button>
+            <button class="chip" data-ofilter="done">Concluídos</button>
+            <button class="chip" data-ofilter="canceled">Cancelados</button>
+          </div>
+          <div class="toolbar-actions">
+            <button class="btn btn-outline btn-sm" id="sound-toggle" type="button">🔔 Som ativado</button>
+          </div>
+        </div>
+
+        <div id="orders-list"></div>
+      </section>
 
       <!-- -------- CARDÁPIO -------- -->
       <section class="tab" id="tab-cardapio">

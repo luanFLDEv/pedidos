@@ -4,7 +4,7 @@
 const DAY_NAMES = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'];
 const DAY_ORDER = [1, 2, 3, 4, 5, 6, 0]; // exibe de segunda a domingo
 
-const state = { me: null, categories: [], products: [], pizzaSizes: [], pizzaFlavors: [], filter: 'all', search: '' };
+const state = { me: null, categories: [], products: [], pizzaSizes: [], pizzaFlavors: [], orders: [], orderFilter: 'active', soundOn: true, filter: 'all', search: '' };
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 
@@ -30,7 +30,7 @@ function compressImage(file, maxSize = 1200, quality = 0.85) {
 }
 
 // ---------------------------------------------------------------- navegação
-const TITLES = { cardapio: 'Cardápio', pizzas: 'Pizzas', perfil: 'Perfil da loja', horarios: 'Horários', conta: 'Conta' };
+const TITLES = { pedidos: 'Pedidos', cardapio: 'Cardápio', pizzas: 'Pizzas', perfil: 'Perfil da loja', horarios: 'Horários', conta: 'Conta' };
 function showTab(tab) {
   if (!TITLES[tab]) tab = 'cardapio';
   $$('.tab').forEach((t) => t.classList.toggle('hidden', t.id !== `tab-${tab}`));
@@ -53,19 +53,22 @@ $('#logout').addEventListener('click', async () => {
 // ---------------------------------------------------------------- carregamento
 async function init() {
   try {
-    const [me, categories, products, pizzaSizes, pizzaFlavors] = await Promise.all([
+    const [me, categories, products, pizzaSizes, pizzaFlavors, orders] = await Promise.all([
       api('/api/me'),
       api('/api/categories'),
       api('/api/products'),
       api('/api/pizza/sizes'),
       api('/api/pizza/flavors'),
+      api('/api/orders'),
     ]);
-    Object.assign(state, { me, categories, products, pizzaSizes, pizzaFlavors });
+    Object.assign(state, { me, categories, products, pizzaSizes, pizzaFlavors, orders });
   } catch (e) {
     if (e.status === 401) return (location.href = '/entrar');
     return toast(e.message, 'error');
   }
   renderHeader();
+  renderOrders();
+  connectOrderStream();
   renderMenu();
   renderPizzas();
   fillProfile();
@@ -721,5 +724,171 @@ $('#flavors-list').addEventListener('change', async (e) => {
     toast(upd.available ? 'Sabor disponível' : 'Sabor pausado');
   } catch (err) { toast(err.message, 'error'); renderPizzas(); }
 });
+
+// ---------------------------------------------------------------- pedidos (tempo real)
+const ORDER_STATUS_INFO = {
+  new: { label: 'Novo!', cls: 'pill-promo' },
+  preparing: { label: 'Em preparo', cls: 'pill-featured' },
+  dispatched: { label: 'Saiu / Retirada', cls: 'pill-open' },
+  done: { label: 'Concluído', cls: 'pill-closed' },
+  canceled: { label: 'Cancelado', cls: 'pill-off' },
+};
+
+function playOrderChime() {
+  if (!state.soundOn) return;
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    [880, 1174].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.14, ctx.currentTime + i * 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.14 + 0.32);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + i * 0.14);
+      osc.stop(ctx.currentTime + i * 0.14 + 0.35);
+    });
+  } catch {}
+}
+
+function relativeTime(iso) {
+  const d = new Date(String(iso).replace(' ', 'T') + (String(iso).includes('Z') ? '' : 'Z'));
+  const mins = Math.max(0, Math.round((Date.now() - d.getTime()) / 60000));
+  if (mins < 1) return 'agora';
+  if (mins < 60) return `há ${mins} min`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `há ${hrs}h`;
+  return d.toLocaleDateString('pt-BR');
+}
+
+function renderOrders() {
+  const orders = state.orders;
+  const counts = { new: 0, preparing: 0, dispatched: 0, done: 0 };
+  orders.forEach((o) => { if (counts[o.status] !== undefined) counts[o.status]++; });
+
+  $('#ord-new').textContent = counts.new;
+  $('#ord-prep').textContent = counts.preparing;
+  $('#ord-disp').textContent = counts.dispatched;
+  $('#ord-done').textContent = counts.done;
+
+  const badge = $('#orders-badge');
+  badge.textContent = counts.new;
+  badge.classList.toggle('hidden', counts.new === 0);
+
+  const visible = orders.filter((o) => {
+    if (state.orderFilter === 'active') return ['new', 'preparing', 'dispatched'].includes(o.status);
+    return o.status === state.orderFilter;
+  });
+
+  const list = $('#orders-list');
+  if (!visible.length) {
+    list.innerHTML = `<div class="empty-menu"><h3>Nenhum pedido aqui</h3><p>Quando um cliente finalizar na sacola, o pedido aparece automaticamente nesta tela.</p></div>`;
+    return;
+  }
+
+  list.innerHTML = `<div class="orders-grid">${visible.map((o) => {
+    const st = ORDER_STATUS_INFO[o.status] || ORDER_STATUS_INFO.new;
+    const phoneDigits = (o.customer_phone || '').replace(/\D/g, '');
+    const waHref = phoneDigits ? `https://wa.me/${phoneDigits.length <= 11 ? '55' + phoneDigits : phoneDigits}` : '';
+    const isPickup = o.delivery_mode === 'pickup';
+
+    let actions = '';
+    if (o.status === 'new') {
+      actions = `
+        <button class="btn btn-sm btn-accept" data-oact="preparing">Aceitar e preparar</button>
+        <button class="btn btn-sm btn-danger" data-oact="canceled">Recusar</button>`;
+    } else if (o.status === 'preparing') {
+      actions = `
+        <button class="btn btn-sm" data-oact="dispatched">${isPickup ? 'Pronto p/ retirada' : 'Saiu para entrega'}</button>
+        <button class="btn btn-sm btn-outline" data-oact="canceled">Cancelar</button>`;
+    } else if (o.status === 'dispatched') {
+      actions = `<button class="btn btn-sm btn-accept" data-oact="done">Concluir pedido</button>`;
+    }
+
+    return `
+      <div class="order-card ${o.status === 'new' ? 'is-new' : ''}" data-oid="${o.id}">
+        <div class="order-head">
+          <div>
+            <span class="order-code">#${o.code}</span>
+            <span class="order-time">• ${relativeTime(o.created_at)}</span>
+          </div>
+          <span class="pill ${st.cls}">${st.label}</span>
+        </div>
+        <div class="order-meta">
+          <div><b>${esc(o.customer_name)}</b> ${o.customer_phone ? `• ${waHref ? `<a href="${waHref}" target="_blank" rel="noopener">${esc(o.customer_phone)}</a>` : esc(o.customer_phone)}` : ''}</div>
+          <div>${isPickup ? '<b>Retirada na loja</b>' : `<b>Entrega:</b> ${esc(o.address)}`}</div>
+          <div><b>Pagamento:</b> ${esc(o.payment_method)}${o.change_for ? ` (troco p/ ${esc(o.change_for)})` : ''}</div>
+          ${o.note ? `<div><b>Obs.:</b> ${esc(o.note)}</div>` : ''}
+        </div>
+        <div class="order-items">
+          ${o.items.map((it) => `
+            <div class="order-item">
+              <div>
+                <b>${it.qty}x ${esc(it.name)}</b>
+                ${it.details ? `<small>${esc(it.details)}</small>` : ''}
+                ${it.note ? `<small><i>Obs.: ${esc(it.note)}</i></small>` : ''}
+              </div>
+              <span>${money(it.unitPrice * it.qty)}</span>
+            </div>`).join('')}
+        </div>
+        <div class="order-totals">
+          <div><span>Subtotal</span><span>${money(o.subtotal)}</span></div>
+          <div><span>${isPickup ? 'Retirada' : 'Entrega'}</span><span>${o.delivery_fee ? money(o.delivery_fee) : 'Grátis'}</span></div>
+          <div class="total"><span>Total</span><span>${money(o.total)}</span></div>
+        </div>
+        ${actions ? `<div class="order-actions">${actions}</div>` : ''}
+      </div>`;
+  }).join('')}</div>`;
+}
+
+$$('#order-filters .chip').forEach((c) => c.addEventListener('click', () => {
+  $$('#order-filters .chip').forEach((x) => x.classList.remove('active'));
+  c.classList.add('active');
+  state.orderFilter = c.dataset.ofilter;
+  renderOrders();
+}));
+
+$('#sound-toggle').addEventListener('click', () => {
+  state.soundOn = !state.soundOn;
+  $('#sound-toggle').textContent = state.soundOn ? '🔔 Som ativado' : '🔕 Som silenciado';
+});
+
+$('#orders-list').addEventListener('click', async (e) => {
+  const btn = e.target.closest('[data-oact]');
+  if (!btn) return;
+  const id = Number(btn.closest('.order-card').dataset.oid);
+  const status = btn.dataset.oact;
+  if (status === 'canceled' && !confirm('Tem certeza que deseja cancelar este pedido?')) return;
+  btn.disabled = true;
+  try {
+    const upd = await api(`/api/orders/${id}/status`, { method: 'PUT', body: { status } });
+    state.orders = state.orders.map((x) => (x.id === upd.id ? upd : x));
+    renderOrders();
+    toast(`Pedido #${upd.code} atualizado!`);
+  } catch (err) {
+    btn.disabled = false;
+    toast(err.message, 'error');
+  }
+});
+
+function connectOrderStream() {
+  const es = new EventSource('/api/orders/stream');
+  es.addEventListener('new_order', (e) => {
+    const order = JSON.parse(e.data);
+    if (!state.orders.some((x) => x.id === order.id)) {
+      state.orders.unshift(order);
+      renderOrders();
+      playOrderChime();
+      toast(`🔔 Novo pedido #${order.code} de ${order.customer_name}!`);
+    }
+  });
+  es.addEventListener('order_updated', (e) => {
+    const upd = JSON.parse(e.data);
+    state.orders = state.orders.map((x) => (x.id === upd.id ? upd : x));
+    renderOrders();
+  });
+}
 
 init();

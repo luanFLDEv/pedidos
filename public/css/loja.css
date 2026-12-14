@@ -110,7 +110,7 @@ body { background: #fff; }
   .back-link { display: none; }
   .p-img { width: 96px; height: 96px; }
   .bag-bar { display: block; }
-  .bag-drawer { width: 100%; max-width: none; }
+  .bag-drawer { width: 100%; max-width: 100vw; }
 }
 
 /* ============================ Sacola & Montador de Pizza ============================ */
