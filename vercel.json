@@ -16,11 +16,7 @@
     },
     {
       "source": "/loja/:slug",
-      "destination": "/loja.html"
-    },
-    {
-      "source": "/painel",
-      "destination": "/painel.html"
+      "destination": "/loja"
     }
   ],
   "headers": [
