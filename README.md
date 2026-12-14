@@ -1,4 +1,4 @@
-# Plataforma de Delivery — Vitrine (nome provisório)
+# Quem tá aberto — plataforma de delivery
 
 Marketplace onde todos os restaurantes da região ficam no mesmo lugar. Quem tem fotos melhores, preços atrativos e **está aberto no momento** aparece primeiro para o cliente e leva o pedido.
 

@@ -995,7 +995,7 @@ function connectOrderStream() {
 setInterval(() => {
   if (!state.me) return;
   renderOrders();
-  if (!state.orders.some((o) => o.status === 'new')) document.title = 'Painel do restaurante';
+  if (!state.orders.some((o) => o.status === 'new')) document.title = 'Painel do restaurante | Quem tá aberto';
 }, 30000);
 
 init();

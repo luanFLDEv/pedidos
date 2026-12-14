@@ -1,6 +1,6 @@
 // Utilitários compartilhados por todas as páginas.
 // Nome provisório da plataforma — troque aqui quando tiver o nome definitivo.
-window.BRAND = { name: 'Vitrine', initial: 'V' };
+window.BRAND = { name: 'Quem tá aberto', initial: 'Q' };
 
 const api = async (url, { method = 'GET', body, form } = {}) => {
   const opts = { method, headers: {}, credentials: 'same-origin' };
