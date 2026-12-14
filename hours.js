@@ -49,4 +49,20 @@ function nextOpeningText(hours, paused, now = new Date()) {
   return 'Fechado';
 }
 
-module.exports = { isOpenNow, nextOpeningText, DAYS };
+// Minutos até fechar (null se fechado). Usado no selo "Fecha em 25 min".
+function minutesUntilClose(hours, paused, now = new Date()) {
+  if (paused || !isOpenNow(hours, paused, now)) return null;
+  const { day, mins } = localNow(now);
+  const y = hours?.[(day + 6) % 7];
+  if (y?.open && toMin(y.to) <= toMin(y.from) && mins < toMin(y.to)) return toMin(y.to) - mins;
+  const h = hours[day];
+  const f = toMin(h.from), t = toMin(h.to);
+  return t > f ? t - mins : 24 * 60 - mins + t;
+}
+
+// Abre de madrugada: algum dia passa da meia-noite (ex.: 18:00 → 02:00)
+function opensLate(hours) {
+  return Object.values(hours || {}).some((h) => h?.open && toMin(h.to) <= toMin(h.from) && toMin(h.to) > 0);
+}
+
+module.exports = { isOpenNow, nextOpeningText, minutesUntilClose, opensLate, DAYS };

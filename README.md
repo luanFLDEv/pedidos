@@ -46,14 +46,20 @@ Lojas do `seed` (todas com senha `123456`):
 - `restaurante@demo.com` — Sabor da Casa Restaurante (`/loja/sabor-da-casa`, horário de almoço)
 
 ### Restaurante demo (sem cadastro)
-Em `/entrar` há o botão **Entrar no restaurante demo**, que abre o painel da conta `demo@demo.com` (ou `DEMO_EMAIL`).
-Na demo dá para testar quase tudo; ficam travados: trocar senha, enviar fotos, excluir itens e mudar o link da loja.
+Em `/entrar` há o botão **Entrar no restaurante demo**, que abre o painel da **Pizzaria Bella Napoli** (`pizza@demo.com`, ou `DEMO_EMAIL`), com montador de pizza e pedidos de exemplo.
+Na demo ficam travados: trocar senha, enviar fotos, excluir itens e mudar o link da loja. A cada 12 h, no próximo acesso pelo botão, a demo volta ao original e os pedidos das lojas de exemplo são limpos.
 
 ### Personalização de marca
 - **Nome da plataforma:** `window.BRAND` em `public/js/common.js`
 - **Cor principal:** `--brand` em `public/css/base.css`
 
 ---
+
+## Novidades da rodada 1
+- **Vitrine:** busca por prato ("coxinha" mostra quem tem), filtros *Entrega grátis*, *Aberto de madrugada* e *Com promoção*, selo **Fecha em X min** e lista que se atualiza sozinha a cada minuto.
+- **Loja:** status atualiza sem recarregar; aviso quando a sacola é de outra loja; pagamento deixado claro como **na entrega/retirada**; WhatsApp não abre mais sozinho (vira botão opcional); validação de WhatsApp com DDD, endereço com número, troco e loja que fechou; sem envio duplo.
+- **Painel → Perfil → Divulgue sua loja:** link para copiar/mandar no WhatsApp, **QR Code** para baixar e imagem de **story “Aberto agora”** pronta (1080×1920).
+- Favicon, imagem de compartilhamento (`public/og.png`) e descrições para Google/WhatsApp.
 
 ## Publicar na Vercel
 

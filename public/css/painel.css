@@ -251,3 +251,13 @@
   margin: 0 0 16px; padding: 12px 14px; border-radius: 10px; background: #fff7e6; border: 1px solid #f5d48a; color: #6b4a00; font-size: 14px; }
 .demo-banner a:not(.btn) { color: inherit; text-decoration: underline; }
 .demo-banner .btn { white-space: nowrap; }
+
+/* divulgar loja */
+.share-grid { display: grid; grid-template-columns: 1fr 220px; gap: 24px; align-items: start; }
+.share-link label { font-weight: 600; font-size: 14px; display: block; margin-bottom: 6px; }
+.share-row { display: flex; gap: 8px; }
+.share-row input { flex: 1; min-width: 0; }
+.share-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
+.share-story { display: flex; flex-direction: column; gap: 10px; }
+.share-story canvas { width: 100%; height: auto; border-radius: 12px; box-shadow: var(--shadow); }
+@media (max-width: 760px) { .share-grid { grid-template-columns: 1fr; } .share-story canvas { max-width: 240px; } }

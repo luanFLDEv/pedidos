@@ -219,3 +219,10 @@ body { background: #fff; }
 .seg-group { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px; }
 .seg-btn { border: 1px solid #dcdcdc; background: #fff; border-radius: 8px; padding: 8px; font-size: 13.5px; font-weight: 600; cursor: pointer; }
 .seg-btn.active { border-color: var(--brand); background: var(--brand-soft); color: var(--brand); }
+
+/* selo "fecha em X min" */
+.pill-warn { background: #fff4e0; color: #a35a00; }
+.pill-warn .dot { background: #f59e0b; }
+.pay-note { font-size: 12.5px; color: var(--muted); margin: -4px 0 10px; }
+.bag-other { padding: 18px 4px; text-align: center; }
+.bag-other p { margin: 0 0 8px; }

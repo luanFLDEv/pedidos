@@ -41,7 +41,7 @@ O diferencial de quem vende mais ali dentro é simples e visual:
   - **Envio duplo:** ao finalizar, o pedido é **salvo no painel do restaurante em tempo real** e **também abre o WhatsApp da loja** com o resumo completo formatado.
 
 ### C. Área do Restaurante (`/entrar` e `/painel`)
-- **Restaurante demo (`/entrar`):** botão que entra na conta `demo@demo.com` sem cadastro; senha, fotos, exclusões e link da loja ficam travados (`noDemo` em `app.js`).
+- **Restaurante demo (`/entrar`):** botão que entra na Pizzaria Bella Napoli (`pizza@demo.com`) sem cadastro, com pedidos de exemplo e reset automático a cada 12 h (`resetDemo` em `seed.js`); senha, fotos, exclusões e link da loja ficam travados (`noDemo` em `app.js`).
 - **Login e Cadastro (`/entrar`):** e-mail e senha (hash `scrypt` + salt) com sessão em cookie `httpOnly` (30 dias).
 - **Pedidos (`/painel#pedidos`) — tela inicial do painel:**
   - **Quadro estilo cozinha** com 3 colunas (`Novos`, `Em preparo`, `Saiu / Pronto`) e comandas individuais com código (`#1001`), etiqueta `ENTREGA` / `RETIRADA`, cronômetro ao vivo, link direto para o WhatsApp do cliente, observações e **botão de imprimir comanda (`🖨`)** formatado para impressora térmica.
@@ -82,6 +82,9 @@ O diferencial de quem vende mais ali dentro é simples e visual:
   - `seed.js` — 6 lojas de exemplo com fotos do Unsplash (senha `123456`); `npm run seed` ou `SEED_DEMO=1` na Vercel.
   - `public/index.html`, `public/entrar.html`, `public/loja.html` + `js/loja.js`, `public/painel.html` + `js/painel.js`, `js/common.js` + `css/base.css`.
 - **Regra importante:** preço dos pedidos é sempre recalculado no servidor (`priceOrderItem` em `app.js`).
+
+## 3.1 Foco do produto
+O foco é a **vitrine de quem está aberto agora** (descoberta). Pedido pelo site e acompanhamento no painel são um **adicional**, não o centro.
 
 ## 4. O que ainda não existe (próximos passos naturais)
 

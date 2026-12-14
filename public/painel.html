@@ -4,6 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Painel do restaurante | Quem tá aberto</title>
+  <meta name="description" content="Painel do restaurante." />
+  <meta name="theme-color" content="#ea1d2c" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <meta property="og:site_name" content="Quem tá aberto" />
+  <meta property="og:title" content="Painel do restaurante | Quem tá aberto" />
+  <meta property="og:description" content="Painel do restaurante." />
+  <meta property="og:image" content="https://vitrine-delivery.vercel.app/og.png" />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/css/base.css" />
@@ -101,6 +110,25 @@
 
       <!-- -------- PERFIL -------- -->
       <section class="tab hidden" id="tab-perfil">
+        <div class="panel" id="share-panel">
+          <div class="panel-head"><h2>Divulgue sua loja</h2><p class="muted">Quanto mais gente souber que você está aberto, mais pedidos. Poste no Instagram e no status do WhatsApp quando abrir.</p></div>
+          <div class="share-grid">
+            <div class="share-link">
+              <label>Link da sua loja</label>
+              <div class="share-row"><input type="text" id="share-url" readonly /><button class="btn btn-sm" id="share-copy" type="button">Copiar</button></div>
+              <div class="share-actions">
+                <a class="btn btn-sm btn-outline" id="share-open" target="_blank" rel="noopener">Ver como cliente</a>
+                <a class="btn btn-sm btn-outline" id="share-wa" target="_blank" rel="noopener">Mandar no WhatsApp</a>
+              </div>
+              <p class="muted" style="font-size:13px;margin-top:14px">QR Code para colar no balcão, na embalagem ou no cardápio impresso:</p>
+              <button class="btn btn-sm btn-outline" id="qr-download" type="button">Baixar QR Code</button>
+            </div>
+            <div class="share-story">
+              <canvas id="story-canvas" width="1080" height="1920"></canvas>
+              <button class="btn btn-sm" id="story-download" type="button">Baixar imagem “Aberto agora” para o story</button>
+            </div>
+          </div>
+        </div>
         <div class="panel">
           <div class="panel-head"><h2>Aparência da loja</h2><p class="muted">É a primeira coisa que o cliente vê. Use fotos de boa qualidade.</p></div>
           <div class="store-preview">
