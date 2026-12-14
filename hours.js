@@ -2,10 +2,18 @@
 const DAYS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
 const toMin = (t) => { const [h, m] = String(t || '0:0').split(':').map(Number); return h * 60 + m; };
 
+// Dia da semana e minutos no fuso da loja (a Vercel roda em UTC)
+const TZ = process.env.APP_TZ || 'America/Sao_Paulo';
+const fmt = new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const WD = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+function localNow(now) {
+  const p = Object.fromEntries(fmt.formatToParts(now).map((x) => [x.type, x.value]));
+  return { day: WD[p.weekday], mins: Number(p.hour) * 60 + Number(p.minute) };
+}
+
 function isOpenNow(hours, paused, now = new Date()) {
   if (paused) return false;
-  const day = now.getDay();
-  const mins = now.getHours() * 60 + now.getMinutes();
+  const { day, mins } = localNow(now);
 
   const today = hours?.[day];
   if (today?.open) {
@@ -23,8 +31,7 @@ function isOpenNow(hours, paused, now = new Date()) {
 // Texto curto para exibir: "Aberto até 23:30" / "Abre hoje às 18:00" / "Abre sexta às 18:00"
 function nextOpeningText(hours, paused, now = new Date()) {
   if (paused) return 'Fechado no momento';
-  const day = now.getDay();
-  const mins = now.getHours() * 60 + now.getMinutes();
+  const { day, mins } = localNow(now);
 
   if (isOpenNow(hours, paused, now)) {
     const y = hours?.[(day + 6) % 7];

@@ -934,24 +934,43 @@ $('#orders-board').addEventListener('click', async (e) => {
   }
 });
 
+// Busca os pedidos a cada 5s (funciona na Vercel, que não mantém conexões abertas).
+// Pedido novo => som, destaque e aviso.
+let orderPollTimer = null;
+let orderPollBusy = false;
+async function pollOrders() {
+  if (orderPollBusy || !state.me) return;
+  orderPollBusy = true;
+  try {
+    const list = await api('/api/orders');
+    const known = new Set(state.orders.map((o) => o.id));
+    const arrived = list.filter((o) => !known.has(o.id) && o.status === 'new');
+    const changed = list.length !== state.orders.length || list.some((o) => {
+      const old = state.orders.find((x) => x.id === o.id);
+      return !old || old.status !== o.status;
+    });
+    state.orders = list;
+    if (arrived.length) {
+      arrived.forEach((o) => {
+        freshOrders.add(o.id);
+        setTimeout(() => freshOrders.delete(o.id), 6000);
+      });
+      playOrderChime();
+      const o = arrived[0];
+      toast(arrived.length > 1 ? `${arrived.length} pedidos novos!` : `Novo pedido #${o.code} — ${o.customer_name}`);
+      document.title = `(${list.filter((x) => x.status === 'new').length}) Novo pedido!`;
+    }
+    if (changed) renderOrders();
+  } catch (err) {
+    if (err.status === 401) location.href = '/entrar';
+  } finally {
+    orderPollBusy = false;
+  }
+}
 function connectOrderStream() {
-  const es = new EventSource('/api/orders/stream');
-  es.addEventListener('new_order', (e) => {
-    const order = JSON.parse(e.data);
-    if (state.orders.some((x) => x.id === order.id)) return;
-    state.orders.unshift(order);
-    freshOrders.add(order.id);
-    setTimeout(() => freshOrders.delete(order.id), 6000);
-    renderOrders();
-    playOrderChime();
-    toast(`Novo pedido #${order.code} — ${order.customer_name}`);
-    document.title = `(${state.orders.filter((o) => o.status === 'new').length}) Novo pedido!`;
-  });
-  es.addEventListener('order_updated', (e) => {
-    const upd = JSON.parse(e.data);
-    state.orders = state.orders.map((x) => (x.id === upd.id ? upd : x));
-    renderOrders();
-  });
+  clearInterval(orderPollTimer);
+  orderPollTimer = setInterval(pollOrders, 5000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pollOrders(); });
 }
 
 // atualiza os cronômetros a cada 30s e restaura o título quando não há pedidos novos

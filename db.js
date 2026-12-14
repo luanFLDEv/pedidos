@@ -1,14 +1,7 @@
-// Banco de dados SQLite nativo do Node (node:sqlite) — sem dependências nativas.
+// Banco de dados Postgres.
+// - Produção (Vercel): usa DATABASE_URL / POSTGRES_URL (Supabase, Neon etc.).
+// - Local, sem variável: usa PGlite (Postgres embutido) gravando em ./data/pg.
 const path = require('path');
-const fs = require('fs');
-const { DatabaseSync } = require('node:sqlite');
-
-const DATA_DIR = path.join(__dirname, 'data');
-fs.mkdirSync(DATA_DIR, { recursive: true });
-
-const db = new DatabaseSync(path.join(DATA_DIR, 'app.db'));
-db.exec('PRAGMA foreign_keys = ON;');
-db.exec('PRAGMA journal_mode = WAL;');
 
 const DEFAULT_HOURS = JSON.stringify({
   0: { open: true, from: '18:00', to: '23:30' },
@@ -20,9 +13,9 @@ const DEFAULT_HOURS = JSON.stringify({
   6: { open: true, from: '18:00', to: '00:30' },
 });
 
-db.exec(`
+const SCHEMA = `
 CREATE TABLE IF NOT EXISTS restaurants (
-  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  id            SERIAL PRIMARY KEY,
   email         TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
   name          TEXT NOT NULL,
@@ -33,49 +26,50 @@ CREATE TABLE IF NOT EXISTS restaurants (
   address       TEXT DEFAULT '',
   logo          TEXT,
   banner        TEXT,
-  delivery_fee  INTEGER DEFAULT 0,      -- centavos
-  min_order     INTEGER DEFAULT 0,      -- centavos
-  delivery_time TEXT DEFAULT '30-50',   -- minutos
+  delivery_fee  INTEGER DEFAULT 0,
+  min_order     INTEGER DEFAULT 0,
+  delivery_time TEXT DEFAULT '30-50',
   hours         TEXT DEFAULT '${DEFAULT_HOURS}',
   paused        INTEGER DEFAULT 0,
-  created_at    TEXT DEFAULT (datetime('now'))
+  pizza_enabled INTEGER DEFAULT 0,
+  pizza_pricing TEXT DEFAULT 'max',
+  order_seq     INTEGER DEFAULT 1000,
+  created_at    TIMESTAMPTZ DEFAULT now()
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
   token         TEXT PRIMARY KEY,
   restaurant_id INTEGER NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
-  expires_at    INTEGER NOT NULL
+  expires_at    BIGINT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS categories (
-  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  id            SERIAL PRIMARY KEY,
   restaurant_id INTEGER NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
   name          TEXT NOT NULL,
   position      INTEGER DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS products (
-  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  id            SERIAL PRIMARY KEY,
   restaurant_id INTEGER NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
   category_id   INTEGER REFERENCES categories(id) ON DELETE SET NULL,
   name          TEXT NOT NULL,
   description   TEXT DEFAULT '',
-  price         INTEGER NOT NULL,       -- centavos
-  promo_price   INTEGER,                -- centavos (null = sem promoção)
+  price         INTEGER NOT NULL,
+  promo_price   INTEGER,
   image         TEXT,
   featured      INTEGER DEFAULT 0,
   available     INTEGER DEFAULT 1,
   serves        INTEGER DEFAULT 1,
   position      INTEGER DEFAULT 0,
-  created_at    TEXT DEFAULT (datetime('now'))
+  created_at    TIMESTAMPTZ DEFAULT now()
 );
-
 CREATE INDEX IF NOT EXISTS idx_products_restaurant ON products(restaurant_id);
 CREATE INDEX IF NOT EXISTS idx_categories_restaurant ON categories(restaurant_id);
 
--- Pizzas: tamanhos (ex.: Broto 4 fatias, até 1 sabor) e sabores com preço por tamanho
 CREATE TABLE IF NOT EXISTS pizza_sizes (
-  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  id            SERIAL PRIMARY KEY,
   restaurant_id INTEGER NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
   name          TEXT NOT NULL,
   slices        INTEGER DEFAULT 8,
@@ -84,48 +78,95 @@ CREATE TABLE IF NOT EXISTS pizza_sizes (
 );
 
 CREATE TABLE IF NOT EXISTS pizza_flavors (
-  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  id            SERIAL PRIMARY KEY,
   restaurant_id INTEGER NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
   name          TEXT NOT NULL,
   description   TEXT DEFAULT '',
   category      TEXT DEFAULT 'Tradicionais',
   image         TEXT,
-  prices        TEXT DEFAULT '{}',      -- { "<size_id>": centavos }
+  prices        TEXT DEFAULT '{}',
   featured      INTEGER DEFAULT 0,
   available     INTEGER DEFAULT 1,
   position      INTEGER DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_flavors_restaurant ON pizza_flavors(restaurant_id);
 
--- Pedidos recebidos pela loja (também enviados para o WhatsApp)
 CREATE TABLE IF NOT EXISTS orders (
-  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  id             SERIAL PRIMARY KEY,
   restaurant_id  INTEGER NOT NULL REFERENCES restaurants(id) ON DELETE CASCADE,
   code           INTEGER NOT NULL,
   customer_name  TEXT NOT NULL,
   customer_phone TEXT DEFAULT '',
-  delivery_mode  TEXT DEFAULT 'delivery', -- delivery | pickup
+  delivery_mode  TEXT DEFAULT 'delivery',
   address        TEXT DEFAULT '',
   payment_method TEXT DEFAULT 'Pix',
   change_for     TEXT DEFAULT '',
   note           TEXT DEFAULT '',
-  items          TEXT NOT NULL,           -- JSON dos itens
-  subtotal       INTEGER NOT NULL,        -- centavos
-  delivery_fee   INTEGER DEFAULT 0,       -- centavos
-  total          INTEGER NOT NULL,        -- centavos
-  status         TEXT DEFAULT 'new',      -- new | preparing | dispatched | done | canceled
-  created_at     TEXT DEFAULT (datetime('now')),
-  updated_at     TEXT DEFAULT (datetime('now'))
+  items          TEXT NOT NULL,
+  subtotal       INTEGER NOT NULL,
+  delivery_fee   INTEGER DEFAULT 0,
+  total          INTEGER NOT NULL,
+  status         TEXT DEFAULT 'new',
+  created_at     TIMESTAMPTZ DEFAULT now(),
+  updated_at     TIMESTAMPTZ DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_orders_restaurant ON orders(restaurant_id, status, id);
-`);
 
-// Migrações simples: adiciona colunas novas em bancos já existentes
-function addColumn(table, column, def) {
-  const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
-  if (!cols.includes(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${def}`);
+CREATE TABLE IF NOT EXISTS rate_limits (
+  key      TEXT PRIMARY KEY,
+  n        INTEGER NOT NULL,
+  reset_at BIGINT NOT NULL
+);
+`;
+
+const CONN = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+let driver; // { query(sql, params) -> { rows }, exec(sql) }
+
+if (CONN) {
+  const { Pool } = require('pg');
+  const pool = new Pool({
+    connectionString: CONN,
+    max: Number(process.env.PG_POOL_MAX || 3),
+    ssl: /localhost|127\.0\.0\.1/.test(CONN) || /sslmode=disable/.test(CONN) ? false : { rejectUnauthorized: false },
+  });
+  driver = {
+    query: (sql, params) => pool.query(sql, params),
+    exec: (sql) => pool.query(sql), // várias instruções na mesma conexão
+  };
+} else {
+  let pg;
+  const get = async () => {
+    if (!pg) {
+      const { PGlite } = require('@electric-sql/pglite');
+      const dir = process.env.DATA_DIR || path.join(__dirname, 'data', 'pg');
+      require('fs').mkdirSync(path.dirname(dir), { recursive: true });
+      pg = new PGlite(dir);
+    }
+    return pg;
+  };
+  driver = {
+    query: async (sql, params) => (await get()).query(sql, params),
+    exec: async (sql) => (await get()).exec(sql),
+  };
 }
-addColumn('restaurants', 'pizza_enabled', 'INTEGER DEFAULT 0');
-addColumn('restaurants', 'pizza_pricing', "TEXT DEFAULT 'max'"); // 'max' = sabor mais caro | 'avg' = média
 
-module.exports = { db, DEFAULT_HOURS };
+// Cria as tabelas uma vez por processo (protegido contra duas instâncias ao mesmo tempo)
+let readyPromise;
+function ready() {
+  if (!readyPromise) {
+    readyPromise = driver
+      .exec(`BEGIN; SELECT pg_advisory_xact_lock(424242); ${SCHEMA} COMMIT;`)
+      .catch((e) => { readyPromise = null; throw e; });
+  }
+  return readyPromise;
+}
+
+async function all(sql, params = []) {
+  await ready();
+  return (await driver.query(sql, params)).rows;
+}
+async function one(sql, params = []) {
+  return (await all(sql, params))[0];
+}
+
+module.exports = { all, one, ready, DEFAULT_HOURS };
