@@ -27,9 +27,10 @@ body { background: #fff; }
 
 /* navegação de categorias */
 .cat-nav { position: sticky; top: 64px; background: #fff; z-index: 40; display: flex; align-items: center; gap: 18px; border-bottom: 1px solid var(--line); }
-.cat-tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; flex: 1; }
+.cat-tabs { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; flex: 1; cursor: grab; user-select: none; }
+.cat-tabs.dragging { cursor: grabbing; }
 .cat-tabs::-webkit-scrollbar { display: none; }
-.cat-tabs a { padding: 16px 12px 14px; white-space: nowrap; font-size: 14.5px; color: var(--muted); border-bottom: 2px solid transparent; cursor: pointer; font-weight: 500; }
+.cat-tabs a { padding: 16px 12px 14px; white-space: nowrap; font-size: 14.5px; color: var(--muted); border-bottom: 2px solid transparent; cursor: inherit; font-weight: 500; }
 .cat-tabs a:hover { color: var(--text-strong); }
 .cat-tabs a.active { color: var(--brand); border-bottom-color: var(--brand); }
 .menu-search { position: relative; width: 260px; flex-shrink: 0; }

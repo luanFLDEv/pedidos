@@ -206,13 +206,44 @@ function render() {
 }
 
 function bindEvents(sections) {
+  let tabDragged = false;
+  const catTabs = document.getElementById('cat-tabs');
+  if (catTabs) {
+    let down = false, startX = 0, startScroll = 0;
+    catTabs.addEventListener('mousedown', (e) => {
+      down = true;
+      tabDragged = false;
+      startX = e.pageX;
+      startScroll = catTabs.scrollLeft;
+      catTabs.classList.add('dragging');
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!down) return;
+      const dx = e.pageX - startX;
+      if (Math.abs(dx) > 4) tabDragged = true;
+      catTabs.scrollLeft = startScroll - dx;
+    });
+    window.addEventListener('mouseup', () => {
+      if (!down) return;
+      down = false;
+      catTabs.classList.remove('dragging');
+      setTimeout(() => { tabDragged = false; }, 0);
+    });
+    catTabs.addEventListener('wheel', (e) => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        catTabs.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+    }, { passive: false });
+  }
+
   root.addEventListener('click', (e) => {
     const card = e.target.closest('[data-id]');
     if (card) openProduct(Number(card.dataset.id));
     const pz = e.target.closest('[data-size-id]');
     if (pz) openPizzaBuilder(Number(pz.dataset.sizeId));
     const tab = e.target.closest('[data-target]');
-    if (tab) document.getElementById(tab.dataset.target)?.scrollIntoView({ behavior: 'smooth' });
+    if (tab && !tabDragged) document.getElementById(tab.dataset.target)?.scrollIntoView({ behavior: 'smooth' });
   });
   document.getElementById('open-info').addEventListener('click', openInfo);
 
@@ -517,7 +548,7 @@ function renderBagDrawer() {
       <div class="field" style="margin-bottom:10px"><label>Forma de pagamento</label>
         <select id="c-pay">
           <option ${payMethod === 'Pix' ? 'selected' : ''}>Pix</option>
-          <option ${payMethod === 'Cartão na entrega' ? 'selected' : ''}>Cartão na entrega</option>
+          <option ${payMethod === 'Cartão' ? 'selected' : ''}>Cartão</option>
           <option ${payMethod === 'Dinheiro' ? 'selected' : ''}>Dinheiro</option>
         </select>
       </div>
