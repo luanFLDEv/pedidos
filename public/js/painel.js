@@ -32,7 +32,7 @@ function compressImage(file, maxSize = 1200, quality = 0.85) {
 // ---------------------------------------------------------------- navegação
 const TITLES = { pedidos: 'Pedidos', cardapio: 'Cardápio', pizzas: 'Pizzas', perfil: 'Perfil da loja', horarios: 'Horários', conta: 'Conta' };
 function showTab(tab) {
-  if (!TITLES[tab]) tab = 'cardapio';
+  if (!TITLES[tab]) tab = 'pedidos';
   $$('.tab').forEach((t) => t.classList.toggle('hidden', t.id !== `tab-${tab}`));
   $$('.side-nav a').forEach((a) => a.classList.toggle('active', a.dataset.tab === tab));
   $('#page-title').textContent = TITLES[tab];
@@ -41,6 +41,7 @@ function showTab(tab) {
   window.scrollTo(0, 0);
 }
 $$('.side-nav a').forEach((a) => a.addEventListener('click', () => showTab(a.dataset.tab)));
+window.addEventListener('hashchange', () => showTab(location.hash.slice(1)));
 const closeSidebar = () => { $('#sidebar').classList.remove('open'); $('#sidebar-backdrop').classList.remove('open'); };
 $('#open-sidebar').addEventListener('click', () => { $('#sidebar').classList.add('open'); $('#sidebar-backdrop').classList.add('open'); });
 $('#sidebar-backdrop').addEventListener('click', closeSidebar);
@@ -725,148 +726,208 @@ $('#flavors-list').addEventListener('change', async (e) => {
   } catch (err) { toast(err.message, 'error'); renderPizzas(); }
 });
 
-// ---------------------------------------------------------------- pedidos (tempo real)
-const ORDER_STATUS_INFO = {
-  new: { label: 'Novo!', cls: 'pill-promo' },
-  preparing: { label: 'Em preparo', cls: 'pill-featured' },
-  dispatched: { label: 'Saiu / Retirada', cls: 'pill-open' },
-  done: { label: 'Concluído', cls: 'pill-closed' },
-  canceled: { label: 'Cancelado', cls: 'pill-off' },
-};
+// ---------------------------------------------------------------- pedidos (quadro em tempo real)
+const freshOrders = new Set(); // ids que acabaram de chegar (animação)
 
 function playOrderChime() {
   if (!state.soundOn) return;
   try {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    [880, 1174].forEach((freq, i) => {
+    [880, 1174, 880, 1174].forEach((freq, i) => {
+      const t = ctx.currentTime + i * 0.16;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
       osc.frequency.value = freq;
-      gain.gain.setValueAtTime(0.14, ctx.currentTime + i * 0.14);
-      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.14 + 0.32);
+      gain.gain.setValueAtTime(0.15, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
       osc.connect(gain);
       gain.connect(ctx.destination);
-      osc.start(ctx.currentTime + i * 0.14);
-      osc.stop(ctx.currentTime + i * 0.14 + 0.35);
+      osc.start(t);
+      osc.stop(t + 0.32);
     });
   } catch {}
 }
 
-function relativeTime(iso) {
-  const d = new Date(String(iso).replace(' ', 'T') + (String(iso).includes('Z') ? '' : 'Z'));
-  const mins = Math.max(0, Math.round((Date.now() - d.getTime()) / 60000));
-  if (mins < 1) return 'agora';
-  if (mins < 60) return `há ${mins} min`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `há ${hrs}h`;
-  return d.toLocaleDateString('pt-BR');
+const parseDbDate = (s) => new Date(String(s).replace(' ', 'T') + (String(s).endsWith('Z') ? '' : 'Z'));
+const minutesSince = (s) => Math.max(0, Math.floor((Date.now() - parseDbDate(s).getTime()) / 60000));
+const clockTime = (s) => parseDbDate(s).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const waLink = (phone) => {
+  const d = String(phone || '').replace(/\D/g, '');
+  return d ? `https://wa.me/${d.length <= 11 ? '55' + d : d}` : '';
+};
+
+function ticketHtml(o) {
+  const isPickup = o.delivery_mode === 'pickup';
+  const mins = minutesSince(o.created_at);
+  const timerCls = mins >= 40 ? 'late' : mins >= 20 ? 'warn' : '';
+  const wa = waLink(o.customer_phone);
+
+  let actions = '';
+  if (o.status === 'new') {
+    actions = `
+      <button class="btn btn-accept" data-oact="preparing">Aceitar</button>
+      <button class="btn btn-outline t-mini" data-oact="canceled" title="Recusar pedido">Recusar</button>`;
+  } else if (o.status === 'preparing') {
+    actions = `
+      <button class="btn btn-blue" data-oact="dispatched">${isPickup ? 'Pronto p/ retirar' : 'Saiu p/ entrega'}</button>
+      <button class="btn btn-outline t-mini" data-oprint title="Imprimir comanda">🖨</button>`;
+  } else if (o.status === 'dispatched') {
+    actions = `
+      <button class="btn btn-accept" data-oact="done">${isPickup ? 'Cliente retirou' : 'Entregue'}</button>
+      <button class="btn btn-outline t-mini" data-oprint title="Imprimir comanda">🖨</button>`;
+  }
+
+  return `
+    <article class="ticket ${freshOrders.has(o.id) ? 'fresh' : ''}" data-oid="${o.id}">
+      <div class="t-head">
+        <div>
+          <span class="t-code">#${o.code}</span>
+          <span class="t-type ${isPickup ? 'pickup' : 'delivery'}">${isPickup ? 'Retirada' : 'Entrega'}</span>
+        </div>
+        <span class="t-timer ${timerCls}" title="Recebido às ${clockTime(o.created_at)}">${ICONS.clock}${mins < 1 ? 'agora' : `${mins} min`}</span>
+      </div>
+
+      <div class="t-customer">
+        <b>${esc(o.customer_name)}</b>
+        ${wa ? `<a class="t-wa" href="${wa}" target="_blank" rel="noopener">WhatsApp ↗</a>` : ''}
+      </div>
+      ${isPickup ? '' : `<div class="t-addr">${esc(o.address)}</div>`}
+
+      <ul class="t-items">
+        ${o.items.map((it) => `
+          <li>
+            <span class="q">${it.qty}x</span>
+            <div>${esc(it.name)}
+              ${it.details ? `<small>${esc(it.details)}</small>` : ''}
+              ${it.note ? `<small class="obs">“${esc(it.note)}”</small>` : ''}
+            </div>
+            <span class="p">${money(it.unitPrice * it.qty)}</span>
+          </li>`).join('')}
+      </ul>
+      ${o.note ? `<div class="t-note">${esc(o.note)}</div>` : ''}
+
+      <div class="t-foot">
+        <span class="t-pay"><b>${esc(o.payment_method)}</b>${o.change_for ? ` · troco p/ ${esc(o.change_for)}` : ''}</span>
+        <span class="t-total">${money(o.total)}</span>
+      </div>
+      ${actions ? `<div class="t-actions">${actions}</div>` : ''}
+    </article>`;
 }
 
 function renderOrders() {
   const orders = state.orders;
-  const counts = { new: 0, preparing: 0, dispatched: 0, done: 0 };
-  orders.forEach((o) => { if (counts[o.status] !== undefined) counts[o.status]++; });
+  const by = (st) => orders.filter((o) => o.status === st);
+  const cols = { new: by('new'), preparing: by('preparing'), dispatched: by('dispatched') };
+  const history = orders.filter((o) => o.status === 'done' || o.status === 'canceled');
+  const activeCount = cols.new.length + cols.preparing.length + cols.dispatched.length;
 
-  $('#ord-new').textContent = counts.new;
-  $('#ord-prep').textContent = counts.preparing;
-  $('#ord-disp').textContent = counts.dispatched;
-  $('#ord-done').textContent = counts.done;
-
+  // badge da sidebar e contadores
   const badge = $('#orders-badge');
-  badge.textContent = counts.new;
-  badge.classList.toggle('hidden', counts.new === 0);
+  badge.textContent = cols.new.length;
+  badge.classList.toggle('hidden', cols.new.length === 0);
+  $('#cnt-active').textContent = activeCount;
+  $('#cnt-history').textContent = history.length;
+  $('#c-new').textContent = cols.new.length;
+  $('#c-preparing').textContent = cols.preparing.length;
+  $('#c-dispatched').textContent = cols.dispatched.length;
 
-  const visible = orders.filter((o) => {
-    if (state.orderFilter === 'active') return ['new', 'preparing', 'dispatched'].includes(o.status);
-    return o.status === state.orderFilter;
-  });
+  // resumo do dia (sem cancelados)
+  const today = new Date().toDateString();
+  const todays = orders.filter((o) => o.status !== 'canceled' && parseDbDate(o.created_at).toDateString() === today);
+  const revenue = todays.reduce((s, o) => s + o.total, 0);
+  $('#today-sum').innerHTML = `Hoje: <b>${todays.length} ${todays.length === 1 ? 'pedido' : 'pedidos'}</b> · <b>${money(revenue)}</b>`;
 
-  const list = $('#orders-list');
-  if (!visible.length) {
-    list.innerHTML = `<div class="empty-menu"><h3>Nenhum pedido aqui</h3><p>Quando um cliente finalizar na sacola, o pedido aparece automaticamente nesta tela.</p></div>`;
-    return;
+  const emptyText = {
+    new: 'Nenhum pedido novo.<br>Eles aparecem aqui na hora, com aviso sonoro.',
+    preparing: 'Nada em preparo.',
+    dispatched: 'Nada saindo agora.',
+  };
+  // pedidos mais antigos primeiro dentro de cada coluna (fila da cozinha)
+  for (const [st, list] of Object.entries(cols)) {
+    const body = $(`.col-body[data-col="${st}"]`);
+    const sorted = [...list].sort((a, b) => a.id - b.id);
+    body.innerHTML = sorted.length ? sorted.map(ticketHtml).join('') : `<div class="col-empty">${emptyText[st]}</div>`;
   }
 
-  list.innerHTML = `<div class="orders-grid">${visible.map((o) => {
-    const st = ORDER_STATUS_INFO[o.status] || ORDER_STATUS_INFO.new;
-    const phoneDigits = (o.customer_phone || '').replace(/\D/g, '');
-    const waHref = phoneDigits ? `https://wa.me/${phoneDigits.length <= 11 ? '55' + phoneDigits : phoneDigits}` : '';
-    const isPickup = o.delivery_mode === 'pickup';
-
-    let actions = '';
-    if (o.status === 'new') {
-      actions = `
-        <button class="btn btn-sm btn-accept" data-oact="preparing">Aceitar e preparar</button>
-        <button class="btn btn-sm btn-danger" data-oact="canceled">Recusar</button>`;
-    } else if (o.status === 'preparing') {
-      actions = `
-        <button class="btn btn-sm" data-oact="dispatched">${isPickup ? 'Pronto p/ retirada' : 'Saiu para entrega'}</button>
-        <button class="btn btn-sm btn-outline" data-oact="canceled">Cancelar</button>`;
-    } else if (o.status === 'dispatched') {
-      actions = `<button class="btn btn-sm btn-accept" data-oact="done">Concluir pedido</button>`;
-    }
-
-    return `
-      <div class="order-card ${o.status === 'new' ? 'is-new' : ''}" data-oid="${o.id}">
-        <div class="order-head">
-          <div>
-            <span class="order-code">#${o.code}</span>
-            <span class="order-time">• ${relativeTime(o.created_at)}</span>
-          </div>
-          <span class="pill ${st.cls}">${st.label}</span>
-        </div>
-        <div class="order-meta">
-          <div><b>${esc(o.customer_name)}</b> ${o.customer_phone ? `• ${waHref ? `<a href="${waHref}" target="_blank" rel="noopener">${esc(o.customer_phone)}</a>` : esc(o.customer_phone)}` : ''}</div>
-          <div>${isPickup ? '<b>Retirada na loja</b>' : `<b>Entrega:</b> ${esc(o.address)}`}</div>
-          <div><b>Pagamento:</b> ${esc(o.payment_method)}${o.change_for ? ` (troco p/ ${esc(o.change_for)})` : ''}</div>
-          ${o.note ? `<div><b>Obs.:</b> ${esc(o.note)}</div>` : ''}
-        </div>
-        <div class="order-items">
-          ${o.items.map((it) => `
-            <div class="order-item">
-              <div>
-                <b>${it.qty}x ${esc(it.name)}</b>
-                ${it.details ? `<small>${esc(it.details)}</small>` : ''}
-                ${it.note ? `<small><i>Obs.: ${esc(it.note)}</i></small>` : ''}
-              </div>
-              <span>${money(it.unitPrice * it.qty)}</span>
-            </div>`).join('')}
-        </div>
-        <div class="order-totals">
-          <div><span>Subtotal</span><span>${money(o.subtotal)}</span></div>
-          <div><span>${isPickup ? 'Retirada' : 'Entrega'}</span><span>${o.delivery_fee ? money(o.delivery_fee) : 'Grátis'}</span></div>
-          <div class="total"><span>Total</span><span>${money(o.total)}</span></div>
-        </div>
-        ${actions ? `<div class="order-actions">${actions}</div>` : ''}
-      </div>`;
-  }).join('')}</div>`;
+  // histórico
+  const hist = $('#orders-history');
+  hist.innerHTML = history.length
+    ? `<div class="h-row h-head"><span>Pedido</span><span>Cliente</span><span class="h-hide">Itens</span><span class="h-hide">Pagamento</span><span>Total</span><span class="h-hide">Status</span></div>` +
+      history.map((o) => `
+        <div class="h-row">
+          <span class="t-code">#${o.code}</span>
+          <span>${esc(o.customer_name)}<small>${parseDbDate(o.created_at).toLocaleDateString('pt-BR')} · ${clockTime(o.created_at)} · <span class="h-status ${o.status}">${o.status === 'done' ? 'Concluído' : 'Cancelado'}</span></small></span>
+          <span class="h-hide">${o.items.map((it) => `${it.qty}x ${esc(it.name)}`).join(', ')}</span>
+          <span class="h-hide">${esc(o.payment_method)}</span>
+          <span><b>${money(o.total)}</b></span>
+          <span class="h-hide h-status ${o.status}">${o.status === 'done' ? 'Concluído' : 'Cancelado'}</span>
+        </div>`).join('')
+    : '<div class="col-empty" style="margin:16px">Nenhum pedido finalizado ainda.</div>';
 }
 
-$$('#order-filters .chip').forEach((c) => c.addEventListener('click', () => {
-  $$('#order-filters .chip').forEach((x) => x.classList.remove('active'));
-  c.classList.add('active');
-  state.orderFilter = c.dataset.ofilter;
-  renderOrders();
+// alterna quadro / histórico
+$$('#orders-view button').forEach((b) => b.addEventListener('click', () => {
+  $$('#orders-view button').forEach((x) => x.classList.toggle('active', x === b));
+  const board = b.dataset.view === 'board';
+  $('#orders-board').classList.toggle('hidden', !board);
+  $('#orders-history').classList.toggle('hidden', board);
 }));
 
 $('#sound-toggle').addEventListener('click', () => {
   state.soundOn = !state.soundOn;
-  $('#sound-toggle').textContent = state.soundOn ? '🔔 Som ativado' : '🔕 Som silenciado';
+  const btn = $('#sound-toggle');
+  btn.textContent = state.soundOn ? '🔔 Som ligado' : '🔕 Som desligado';
+  btn.classList.toggle('off', !state.soundOn);
+  if (state.soundOn) playOrderChime(); // prévia do som (e libera o áudio no navegador)
 });
 
-$('#orders-list').addEventListener('click', async (e) => {
+// imprime a comanda (impressora térmica ou comum)
+function printOrder(o) {
+  const isPickup = o.delivery_mode === 'pickup';
+  const w = window.open('', '_blank', 'width=380,height=600');
+  if (!w) return toast('Permita pop-ups para imprimir a comanda.', 'error');
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Pedido #${o.code}</title>
+    <style>
+      body{font-family:ui-monospace,Consolas,monospace;font-size:13px;width:280px;margin:10px auto;color:#000}
+      h1{font-size:18px;text-align:center;margin:0 0 4px} .c{text-align:center} hr{border:0;border-top:1px dashed #000;margin:8px 0}
+      .r{display:flex;justify-content:space-between;gap:8px} small{display:block;padding-left:22px} b{font-weight:700}
+    </style></head><body>
+    <h1>${esc(state.me.name)}</h1>
+    <div class="c">Pedido <b>#${o.code}</b> · ${clockTime(o.created_at)}</div>
+    <div class="c"><b>${isPickup ? 'RETIRADA NA LOJA' : 'ENTREGA'}</b></div><hr>
+    <div><b>${esc(o.customer_name)}</b> ${esc(o.customer_phone || '')}</div>
+    ${isPickup ? '' : `<div>${esc(o.address)}</div>`}<hr>
+    ${o.items.map((it) => `<div class="r"><span>${it.qty}x ${esc(it.name)}</span><span>${money(it.unitPrice * it.qty)}</span></div>
+      ${it.details ? `<small>${esc(it.details)}</small>` : ''}${it.note ? `<small>Obs: ${esc(it.note)}</small>` : ''}`).join('')}
+    <hr>
+    <div class="r"><span>Subtotal</span><span>${money(o.subtotal)}</span></div>
+    <div class="r"><span>${isPickup ? 'Retirada' : 'Entrega'}</span><span>${o.delivery_fee ? money(o.delivery_fee) : 'Grátis'}</span></div>
+    <div class="r"><b>TOTAL</b><b>${money(o.total)}</b></div><hr>
+    <div>Pagamento: ${esc(o.payment_method)}${o.change_for ? ` (troco p/ ${esc(o.change_for)})` : ''}</div>
+    ${o.note ? `<div>Obs: ${esc(o.note)}</div>` : ''}
+    <script>window.onload=()=>{window.print();}<\/script></body></html>`);
+  w.document.close();
+}
+
+$('#orders-board').addEventListener('click', async (e) => {
+  const card = e.target.closest('.ticket');
+  if (!card) return;
+  const id = Number(card.dataset.oid);
+  const order = state.orders.find((x) => x.id === id);
+
+  if (e.target.closest('[data-oprint]')) return printOrder(order);
+
   const btn = e.target.closest('[data-oact]');
   if (!btn) return;
-  const id = Number(btn.closest('.order-card').dataset.oid);
   const status = btn.dataset.oact;
-  if (status === 'canceled' && !confirm('Tem certeza que deseja cancelar este pedido?')) return;
+  if (status === 'canceled' && !confirm(`Recusar o pedido #${order.code}?`)) return;
   btn.disabled = true;
   try {
     const upd = await api(`/api/orders/${id}/status`, { method: 'PUT', body: { status } });
+    freshOrders.delete(id);
     state.orders = state.orders.map((x) => (x.id === upd.id ? upd : x));
     renderOrders();
-    toast(`Pedido #${upd.code} atualizado!`);
   } catch (err) {
     btn.disabled = false;
     toast(err.message, 'error');
@@ -877,12 +938,14 @@ function connectOrderStream() {
   const es = new EventSource('/api/orders/stream');
   es.addEventListener('new_order', (e) => {
     const order = JSON.parse(e.data);
-    if (!state.orders.some((x) => x.id === order.id)) {
-      state.orders.unshift(order);
-      renderOrders();
-      playOrderChime();
-      toast(`🔔 Novo pedido #${order.code} de ${order.customer_name}!`);
-    }
+    if (state.orders.some((x) => x.id === order.id)) return;
+    state.orders.unshift(order);
+    freshOrders.add(order.id);
+    setTimeout(() => freshOrders.delete(order.id), 6000);
+    renderOrders();
+    playOrderChime();
+    toast(`Novo pedido #${order.code} — ${order.customer_name}`);
+    document.title = `(${state.orders.filter((o) => o.status === 'new').length}) Novo pedido!`;
   });
   es.addEventListener('order_updated', (e) => {
     const upd = JSON.parse(e.data);
@@ -890,5 +953,12 @@ function connectOrderStream() {
     renderOrders();
   });
 }
+
+// atualiza os cronômetros a cada 30s e restaura o título quando não há pedidos novos
+setInterval(() => {
+  if (!state.me) return;
+  renderOrders();
+  if (!state.orders.some((o) => o.status === 'new')) document.title = 'Painel do restaurante';
+}, 30000);
 
 init();

@@ -44,28 +44,33 @@
 
       <!-- -------- PEDIDOS -------- -->
       <section class="tab hidden" id="tab-pedidos">
-        <div class="stats">
-          <div class="stat"><span>Novos</span><strong id="ord-new">0</strong></div>
-          <div class="stat"><span>Em preparo</span><strong id="ord-prep">0</strong></div>
-          <div class="stat"><span>Em entrega / Retirada</span><strong id="ord-disp">0</strong></div>
-          <div class="stat"><span>Concluídos</span><strong id="ord-done">0</strong></div>
-        </div>
-
-        <div class="toolbar">
-          <div class="filters" id="order-filters">
-            <button class="chip active" data-ofilter="active">Em andamento</button>
-            <button class="chip" data-ofilter="new">Novos</button>
-            <button class="chip" data-ofilter="preparing">Em preparo</button>
-            <button class="chip" data-ofilter="dispatched">Saiu / Retirada</button>
-            <button class="chip" data-ofilter="done">Concluídos</button>
-            <button class="chip" data-ofilter="canceled">Cancelados</button>
+        <div class="orders-top">
+          <div class="seg-tabs" id="orders-view">
+            <button type="button" class="active" data-view="board">Em andamento <span id="cnt-active">0</span></button>
+            <button type="button" data-view="history">Histórico <span id="cnt-history">0</span></button>
           </div>
-          <div class="toolbar-actions">
-            <button class="btn btn-outline btn-sm" id="sound-toggle" type="button">🔔 Som ativado</button>
+          <div class="orders-top-right">
+            <span class="today-sum" id="today-sum"></span>
+            <button type="button" class="sound-btn" id="sound-toggle" title="Aviso sonoro de novos pedidos">🔔 Som ligado</button>
           </div>
         </div>
 
-        <div id="orders-list"></div>
+        <div class="board" id="orders-board">
+          <div class="col col-new">
+            <div class="col-head"><span class="col-dot"></span>Novos<b id="c-new">0</b></div>
+            <div class="col-body" data-col="new"></div>
+          </div>
+          <div class="col col-preparing">
+            <div class="col-head"><span class="col-dot"></span>Em preparo<b id="c-preparing">0</b></div>
+            <div class="col-body" data-col="preparing"></div>
+          </div>
+          <div class="col col-dispatched">
+            <div class="col-head"><span class="col-dot"></span>Saiu / Pronto<b id="c-dispatched">0</b></div>
+            <div class="col-body" data-col="dispatched"></div>
+          </div>
+        </div>
+
+        <div class="history hidden" id="orders-history"></div>
       </section>
 
       <!-- -------- CARDÁPIO -------- -->
