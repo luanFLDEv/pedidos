@@ -2,97 +2,49 @@
 
 Marketplace onde todos os restaurantes da região ficam no mesmo lugar. Quem tem fotos melhores, preços atrativos e **está aberto no momento** aparece primeiro para o cliente e leva o pedido.
 
----
-
-## O que foi feito até aqui
-
-### 1. Área do Restaurante (`/entrar` e `/painel`)
-- **Cadastro e Login** (`/entrar`): criação de conta com nome do restaurante, e-mail e senha (criptografada com `crypto.scrypt` e salt único) e autenticação via cookie de sessão (`httpOnly`, duração de 30 dias).
-- **Gestão de Cardápio** (`/painel#cardapio`):
-  - **Categorias**: criar, renomear, reordenar e excluir categorias.
-  - **Produtos**: criar, editar e excluir produtos com nome, descrição, preço, preço promocional (calculando automaticamente o percentual de desconto), porção ("serve X pessoas"), categoria, destaque e disponibilidade.
-  - **Upload de imagens**: arrastar e soltar (drag & drop) ou selecionar arquivo, com compressão automática em WebP no navegador antes do envio.
-  - **Ações rápidas**: marcar/desmarcar **⭐ Destaque** com 1 clique, ativar/pausar disponibilidade, busca por texto, filtros (`Todos`, `Destaques`, `Promoções`, `Pausados`) e resumo numérico.
-- **Perfil da Loja** (`/painel#perfil`):
-  - Upload e remoção de **foto de perfil (logo)** e **banner de fundo**, com prévia em tempo real.
-  - Edição de nome, categoria, descrição, link personalizado (`/loja/:slug`), telefone/WhatsApp, endereço, taxa de entrega, pedido mínimo e tempo estimado de entrega.
-- **Horários de Funcionamento** (`/painel#horarios`):
-  - Configuração individual para os 7 dias da semana, com suporte a turnos que passam da meia-noite (ex.: `18:00` até `02:00`).
-  - Botão de **pausar/abrir loja** no topo do painel para fechar imediatamente quando necessário.
-- **Conta** (`/painel#conta`): visualização do e-mail de login e alteração de senha.
-
-### 2. Vitrine Pública e Página da Loja (`/` e `/loja/:slug`)
-- **Vitrine Principal (`/`)**:
-  - Saudação dinâmica conforme o horário do dia.
-  - Listagem de todos os restaurantes com **lojas abertas sempre no topo**, seguidas pelas fechadas.
-  - Exibição de badge de status (`Aberto` / próximo horário de abertura), tempo de entrega, taxa (ou `Grátis`) e quantidade de promoções ativas.
-  - Busca por nome/categoria e filtro por chips de categoria.
-- **Página da Loja (`/loja/:slug`)**, inspirada no layout do iFood:
-  - Banner de fundo, logo, nome, badge de aberto/fechado, tempo e taxa de entrega, pedido mínimo e modal **"Ver mais"** com endereço, telefone e tabela de horários da semana.
-  - Barra de categorias fixa no topo que acompanha a rolagem da página + busca interna no cardápio.
-  - Seção **Destaques** (cards grandes em carrossel horizontal) e seção **Promoções 🔥**.
-  - Grade de produtos por categoria com preço promocional riscado, badge de desconto e modal de detalhes do produto com botão **"Pedir pelo WhatsApp"** (quando a loja está aberta e tem telefone cadastrado).
+> Para um resumo completo da ideia de negócio, funcionalidades e arquitetura pronto para IA ler, veja [CONTEXTO_IA.md](./CONTEXTO_IA.md).
 
 ---
 
-## Tecnologias e Estrutura
+## O que já está pronto
 
-- **Back-end**: Node.js (22.13+), Express, Multer (uploads), `cookie-parser` e SQLite nativo (`node:sqlite`, sem necessidade de instalar banco externo).
-- **Front-end**: HTML, CSS e JavaScript puro (sem etapa de build).
+### 1. Vitrine Pública e Página da Loja (`/` e `/loja/:slug`)
+- **Vitrine (`/`)**: lista de restaurantes com **lojas abertas sempre no topo**, filtro por categoria, busca e contagem de promoções.
+- **Página da Loja (`/loja/:slug`)**, no estilo iFood:
+  - Banner, logo, status `Aberto agora` / próximo horário, entrega, pedido mínimo e modal "Ver mais".
+  - Barra de categorias fixa que acompanha a rolagem (arrastável no mobile e no PC) + busca no cardápio.
+  - **Destaques** em grade fixa (até 4 itens: **2×2 no mobile**, 4 colunas no desktop) e seção **Promoções 🔥**.
+  - **Montador de Pizzas multi-sabores**: escolha de tamanho, limite de sabores por tamanho, frações automáticas (`½`, `⅓`, `¼`) e preço calculado em tempo real.
+  - **Sacola (`Sua sacola`)**: trava de 1 estabelecimento por vez, entrega ou retirada, pagamento (`Pix`, `Cartão`, `Dinheiro` com troco), validação de pedido mínimo, **envio direto para o painel do restaurante + resumo no WhatsApp**.
 
-```text
-├── server.js          # Servidor Express, rotas da API e páginas
-├── db.js              # Schema SQLite (restaurants, sessions, categories, products)
-├── hours.js           # Cálculo de aberto/fechado e próximo horário (inclui virada de meia-noite)
-├── seed.js            # Script opcional para criar loja de demonstração
-├── public/
-│   ├── index.html     # Vitrine principal
-│   ├── entrar.html    # Login e cadastro do restaurante
-│   ├── painel.html    # Painel administrativo do restaurante
-│   ├── loja.html      # Página pública da loja
-│   ├── css/           # base.css, painel.css, loja.css
-│   └── js/            # common.js, painel.js, loja.js
-└── uploads/           # Imagens enviadas (ignoradas no git)
-```
+### 2. Área do Restaurante (`/entrar` e `/painel`)
+- **Pedidos em tempo real (`/painel#pedidos`)**: quadro estilo cozinha (`Novos`, `Em preparo`, `Saiu / Pronto`), chegada ao vivo via SSE, aviso sonoro, cronômetro por comanda, impressão de comanda (`🖨`), link pro WhatsApp do cliente e histórico.
+- **Cardápio (`/painel#cardapio`)**: categorias (criar, renomear, reordenar, excluir) e produtos com upload de foto (drag & drop + compressão WebP), preço promocional, destaque em 1 clique e disponibilidade.
+- **Pizzas (`/painel#pizzas`)**: ativação do montador, regra de preço (maior valor ou média), tamanhos (fatias e máx. sabores) e sabores com foto e preço por tamanho.
+- **Perfil (`/painel#perfil`)**: foto de perfil (logo), banner de fundo, link personalizado, entrega e informações da loja.
+- **Horários (`/painel#horarios`)**: horário por dia da semana (suporta virada de meia-noite) + pausa imediata da loja.
+- **Conta (`/painel#conta`)**: alteração de senha.
 
 ---
 
 ## Como rodar localmente
 
-Requer **Node.js 22.13+**.
+Requer **Node.js 22.13+** (usa SQLite nativo `node:sqlite`, sem instalar banco).
 
 ```bash
 npm install
-npm run seed     # (opcional) cria a loja demo: demo@demo.com / 123456
-npm start        # inicia em http://localhost:3000
+npm run seed     # cria 6 lojas de exemplo com fotos (senha: 123456)
+npm start        # http://localhost:3000
 ```
 
-Para desenvolvimento com reload automático:
-```bash
-npm run dev
-```
+Lojas do `seed` (todas com senha `123456`):
+- `demo@demo.com` — Burger da Esquina (`/loja/burger-da-esquina`)
+- `pizza@demo.com` — Pizzaria Bella Napoli (`/loja/bella-napoli`, montador de pizzas ativo)
+- `pastel@demo.com` — Pastel do Zé (`/loja/pastel-do-ze`)
+- `churros@demo.com` — Churros da Praça (`/loja/churros-da-praca`)
+- `salgados@demo.com` — Rei dos Salgados (`/loja/rei-dos-salgados`)
+- `restaurante@demo.com` — Sabor da Casa Restaurante (`/loja/sabor-da-casa`, horário de almoço)
 
 ### Personalização de marca
-- **Nome da plataforma**: altere `window.BRAND` em `public/js/common.js`.
-- **Cor principal**: altere a variável `--brand` em `public/css/base.css`.
-
----
-
-## Rotas principais
-
-| Rota | Descrição |
-|---|---|
-| `GET /` | Vitrine pública de restaurantes |
-| `GET /entrar` | Login e cadastro de restaurantes |
-| `GET /painel` | Painel de gestão do restaurante (requer login) |
-| `GET /loja/:slug` | Cardápio público da loja |
-| `POST /api/auth/register` | Cadastro de restaurante |
-| `POST /api/auth/login` | Login |
-| `POST /api/auth/logout` | Logout |
-| `GET / PUT /api/me` | Dados e configurações do restaurante logado |
-| `POST / DELETE /api/me/logo` | Upload/remoção da foto de perfil |
-| `POST / DELETE /api/me/banner` | Upload/remoção do banner de fundo |
-| `GET / POST / PUT / DELETE /api/categories` | CRUD e reordenação de categorias |
-| `GET / POST / PUT / DELETE /api/products` | CRUD de produtos (com upload de imagem) |
-| `GET /api/public/restaurants` | Lista pública de restaurantes (abertos primeiro) |
-| `GET /api/public/restaurants/:slug` | Dados públicos e cardápio de uma loja |
+- **Nome da plataforma:** `window.BRAND` em `public/js/common.js`
+- **Cor principal:** `--brand` em `public/css/base.css`
