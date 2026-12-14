@@ -18,7 +18,7 @@ Marketplace onde todos os restaurantes da região ficam no mesmo lugar. Quem tem
   - **Sacola (`Sua sacola`)**: trava de 1 estabelecimento por vez, entrega ou retirada, pagamento (`Pix`, `Cartão`, `Dinheiro` com troco), validação de pedido mínimo, **envio direto para o painel do restaurante + resumo no WhatsApp**.
 
 ### 2. Área do Restaurante (`/entrar` e `/painel`)
-- **Pedidos em tempo real (`/painel#pedidos`)**: quadro estilo cozinha (`Novos`, `Em preparo`, `Saiu / Pronto`), chegada ao vivo via SSE, aviso sonoro, cronômetro por comanda, impressão de comanda (`🖨`), link pro WhatsApp do cliente e histórico.
+- **Pedidos em tempo real (`/painel#pedidos`)**: quadro estilo cozinha (`Novos`, `Em preparo`, `Saiu / Pronto`), chegada automática (consulta a cada 5 s), aviso sonoro, cronômetro por comanda, impressão de comanda (`🖨`), link pro WhatsApp do cliente e histórico.
 - **Cardápio (`/painel#cardapio`)**: categorias (criar, renomear, reordenar, excluir) e produtos com upload de foto (drag & drop + compressão WebP), preço promocional, destaque em 1 clique e disponibilidade.
 - **Pizzas (`/painel#pizzas`)**: ativação do montador, regra de preço (maior valor ou média), tamanhos (fatias e máx. sabores) e sabores com foto e preço por tamanho.
 - **Perfil (`/painel#perfil`)**: foto de perfil (logo), banner de fundo, link personalizado, entrega e informações da loja.
@@ -29,7 +29,7 @@ Marketplace onde todos os restaurantes da região ficam no mesmo lugar. Quem tem
 
 ## Como rodar localmente
 
-Requer **Node.js 22.13+** (usa SQLite nativo `node:sqlite`, sem instalar banco).
+Requer **Node.js 22+**. Sem variáveis de ambiente, usa um Postgres embutido (PGlite) em `data/pg`, sem instalar nada.
 
 ```bash
 npm install
@@ -51,22 +51,31 @@ Lojas do `seed` (todas com senha `123456`):
 
 ---
 
-## Publicar online
+## Publicar na Vercel
 
-O sistema precisa de um servidor Node **sempre ligado** com **disco persistente** (SQLite + fotos enviadas + pedidos em tempo real via SSE).
-Por isso **não roda na Vercel/Netlify** (funções serverless apagam o disco e cortam conexões longas).
+O app roda na Vercel como **site estático (`public/`) + uma função (`api/index.js`)** que responde todas as rotas `/api/*`.
 
-Hospedagens que servem: **Railway**, **Render** (com Disk) ou **Fly.io** (com Volume). Use o `Dockerfile` do repositório e:
+| Peça | Na Vercel | No computador (sem variáveis) |
+|---|---|---|
+| Banco | Postgres (`DATABASE_URL` ou `POSTGRES_URL`: Supabase ou Neon) | PGlite, um Postgres embutido em `data/pg` |
+| Fotos | Vercel Blob (`BLOB_READ_WRITE_TOKEN`) | pasta `uploads/` |
+| Pedidos ao vivo | painel consulta `/api/orders` a cada 5 s | igual |
 
-1. Crie um volume/disco montado em **`/data`**.
-2. Variáveis de ambiente (já definidas no Dockerfile):
-   - `DATA_DIR=/data/db` — onde fica o `app.db`
-   - `UPLOAD_DIR=/data/uploads` — fotos enviadas
-   - `PORT` — a hospedagem costuma definir sozinha
-3. (Opcional) Para ter as lojas de exemplo, rode uma vez no console do servidor: `node seed.js`.
+As tabelas são criadas sozinhas no primeiro acesso.
+
+**Passo a passo**
+1. Importe o repositório na Vercel (Framework: *Other*; o `vercel.json` já define tudo).
+2. **Storage → Create → Blob** e conecte ao projeto (cria `BLOB_READ_WRITE_TOKEN`).
+3. **Storage → Postgres** (Neon ou Supabase) e conecte ao projeto (cria `DATABASE_URL`/`POSTGRES_URL`).
+   - Supabase direto: use a *connection string* do **Transaction pooler** (porta 6543).
+4. (Opcional) `SEED_DEMO=1` para criar as 6 lojas de exemplo na primeira visita se o banco estiver vazio.
+5. (Opcional) `APP_TZ` (padrão `America/Sao_Paulo`) para o horário de abertura das lojas.
+6. Faça o deploy.
+
+> Plano Hobby da Vercel é só para uso não comercial. Para cobrar dos restaurantes, use o plano Pro.
 
 ## Segurança (resumo)
 - O **preço de cada item é recalculado no servidor** a partir do cardápio (o navegador só informa o que foi escolhido: `prod-<id>` ou `pizza-<tamanho>-<sabores>`).
-- Uploads só aceitam imagens; a extensão vem do tipo da imagem e `/uploads` só serve `.jpg/.png/.webp/.gif/.avif`.
-- Limite de tentativas por IP no login/cadastro (20 a cada 15 min) e nos pedidos (15 a cada 10 min).
-- Cookie de sessão `httpOnly`, `SameSite=Lax` e `Secure` quando acessado por HTTPS.
+- Uploads só aceitam imagens de verdade (confere os primeiros bytes do arquivo), até 4 MB.
+- Limite de tentativas por IP, guardado no banco: login/cadastro (20 a cada 15 min) e pedidos (15 a cada 10 min).
+- Cookie de sessão `httpOnly`, `SameSite=Lax` e `Secure` em HTTPS.

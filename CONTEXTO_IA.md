@@ -44,7 +44,7 @@ O diferencial de quem vende mais ali dentro é simples e visual:
 - **Login e Cadastro (`/entrar`):** e-mail e senha (hash `scrypt` + salt) com sessão em cookie `httpOnly` (30 dias).
 - **Pedidos (`/painel#pedidos`) — tela inicial do painel:**
   - **Quadro estilo cozinha** com 3 colunas (`Novos`, `Em preparo`, `Saiu / Pronto`) e comandas individuais com código (`#1001`), etiqueta `ENTREGA` / `RETIRADA`, cronômetro ao vivo, link direto para o WhatsApp do cliente, observações e **botão de imprimir comanda (`🖨`)** formatado para impressora térmica.
-  - **Tempo real (SSE):** novos pedidos chegam automaticamente sem recarregar a página, com **aviso sonoro** (botão para ligar/desligar) e badge vermelho na sidebar.
+  - **Quase tempo real:** o painel consulta os pedidos a cada 5 s e novos pedidos chegam sem recarregar a página, com **aviso sonoro** (botão para ligar/desligar) e badge vermelho na sidebar.
   - Fluxo de status: `Aceitar` → `Saiu p/ entrega` / `Pronto p/ retirar` → `Entregue` / `Cliente retirou` (ou `Recusar`).
   - Aba **Histórico** (concluídos e cancelados) + resumo do dia (`Hoje: X pedidos · R$ Y`).
 - **Cardápio (`/painel#cardapio`):**
@@ -67,21 +67,20 @@ O diferencial de quem vende mais ali dentro é simples e visual:
 
 ## 3. Arquitetura e Stack (para IA desenvolvedora)
 
-- **Runtime:** Node.js 22.13+ (usa SQLite nativo `node:sqlite`, sem build nem banco externo).
-- **Back-end:** Express (`server.js`), Multer (uploads em `uploads/`), `cookie-parser`.
+- **Hospedagem:** Vercel. `public/` é servido como site estático e `api/index.js` (Express) responde `/api/*` (ver `vercel.json`).
+- **Runtime:** Node.js 22+, Express 5, Multer (upload em memória), `cookie-parser`.
+- **Banco:** Postgres via `pg` (`DATABASE_URL`/`POSTGRES_URL`, Supabase ou Neon). Localmente, sem variável, usa PGlite em `data/pg`. Tabelas criadas automaticamente em `db.js`.
+- **Fotos:** Vercel Blob (`BLOB_READ_WRITE_TOKEN`) ou `uploads/` local (`storage.js`).
 - **Front-end:** HTML, CSS e JS puro em `public/` (sem frameworks ou bundler).
 - **Arquivos principais:**
-  - `db.js` — tabelas `restaurants`, `sessions`, `categories`, `products`, `pizza_sizes`, `pizza_flavors`, `orders` em `data/app.db`.
-  - `hours.js` — cálculo de aberto/fechado e texto de próximo horário (suporta turnos noturnos).
-  - `server.js` — API REST, uploads e stream SSE (`/api/orders/stream`).
-  - `seed.js` — popula 6 lojas completas com 45 fotos reais em `uploads/` (Burger, Pastel, Restaurante, Churros, Salgados, Pizzaria com montador ativo; senha padrão `123456`).
-  - `public/index.html` — vitrine.
-  - `public/entrar.html` — login e cadastro.
-  - `public/loja.html`, `public/css/loja.css`, `public/js/loja.js` — loja pública, montador de pizza e sacola.
-  - `public/painel.html`, `public/css/painel.css`, `public/js/painel.js` — painel do restaurante (pedidos, cardápio, pizzas, perfil, horários, conta).
-  - `public/js/common.js` & `public/css/base.css` — utilitários, ícones, marca (`BRAND`) e tema (`--brand`).
-
----
+  - `app.js` — API REST inteira (auth, perfil, cardápio, pizzas, pedidos, vitrine).
+  - `server.js` — sobe o `app.js` localmente; `api/index.js` — entrada na Vercel.
+  - `db.js` — conexão e tabelas `restaurants`, `sessions`, `categories`, `products`, `pizza_sizes`, `pizza_flavors`, `orders`, `rate_limits`.
+  - `storage.js` — salvar/apagar imagens (confere o tipo real do arquivo).
+  - `hours.js` — aberto/fechado no fuso `APP_TZ` (padrão America/Sao_Paulo), com turnos que passam da meia-noite.
+  - `seed.js` — 6 lojas de exemplo com fotos do Unsplash (senha `123456`); `npm run seed` ou `SEED_DEMO=1` na Vercel.
+  - `public/index.html`, `public/entrar.html`, `public/loja.html` + `js/loja.js`, `public/painel.html` + `js/painel.js`, `js/common.js` + `css/base.css`.
+- **Regra importante:** preço dos pedidos é sempre recalculado no servidor (`priceOrderItem` em `app.js`).
 
 ## 4. O que ainda não existe (próximos passos naturais)
 

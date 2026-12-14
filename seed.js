@@ -1,13 +1,8 @@
-// Popula o banco com 6 lojas completas (logo, banner e fotos nos produtos).
-// Uso: npm run seed
-require('./db');
-const { db } = require('./db');
-const fs = require('fs');
-const path = require('path');
+// Popula o banco com 6 lojas de exemplo (logo, banner e fotos nos produtos).
+// Uso local: npm run seed   •   Na Vercel: variável SEED_DEMO=1 (roda sozinho se o banco estiver vazio)
+// As fotos de exemplo usam o link direto do Unsplash (não ocupam espaço no Blob).
 const crypto = require('crypto');
-
-const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, 'uploads');
-fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+const { all, one } = require('./db');
 
 function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -20,18 +15,6 @@ const makeHours = (from, to, closedDays = []) =>
       [0, 1, 2, 3, 4, 5, 6].map((d) => [d, { open: !closedDays.includes(d), from, to }])
     )
   );
-
-// Baixa a imagem do Unsplash para /uploads (reaproveita se já existir)
-async function downloadImage(filename, url) {
-  const dest = path.join(UPLOAD_DIR, filename);
-  if (!fs.existsSync(dest)) {
-    const res = await fetch(url);
-    if (!res.ok) throw new Error(`Falha ao baixar ${filename}: ${res.status}`);
-    const buf = Buffer.from(await res.arrayBuffer());
-    fs.writeFileSync(dest, buf);
-  }
-  return `/uploads/${filename}`;
-}
 
 const U = (id, w = 800) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=${w}&q=80`;
 
@@ -344,101 +327,67 @@ const STORES = [
   },
 ];
 
-async function run() {
-  console.log('Baixando fotos reais para uploads/...');
-  const localImages = {};
-  await Promise.all(
-    Object.entries(IMAGES).map(async ([key, url]) => {
-      try {
-        localImages[key] = await downloadImage(`seed-${key}.jpg`, url);
-      } catch (e) {
-        console.warn(`⚠ Sem foto para ${key} (${e.cause?.code || e.message}); seguindo sem imagem.`);
-        localImages[key] = null;
-      }
-    })
-  );
-  console.log(`✔ ${Object.keys(localImages).length} imagens prontas em uploads/`);
-
-  const findStore = db.prepare('SELECT id FROM restaurants WHERE email = ?');
-  const insertStore = db.prepare(`
-    INSERT INTO restaurants (email, password_hash, name, slug, description, category, phone, address, logo, banner, delivery_fee, min_order, delivery_time, hours)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
-  const insertCat = db.prepare('INSERT INTO categories (restaurant_id, name, position) VALUES (?, ?, ?)');
-  const insertProd = db.prepare(`
-    INSERT INTO products (restaurant_id, category_id, name, description, price, promo_price, image, featured, serves, position)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
+async function seedDemo({ log = console.log } = {}) {
+  const img = (key) => IMAGES[key] || null;
+  const ins = (table, data) => {
+    const keys = Object.keys(data);
+    return one(`INSERT INTO ${table} (${keys.join(', ')}) VALUES (${keys.map((_, i) => `$${i + 1}`).join(', ')}) RETURNING id`, keys.map((k) => data[k]));
+  };
 
   for (const s of STORES) {
-    const existing = findStore.get(s.email);
-    const logo = localImages[s.logoKey];
-    const banner = localImages[s.bannerKey];
-
+    const existing = await one('SELECT id FROM restaurants WHERE email = $1', [s.email]);
     if (existing) {
-      // Atualiza logo, banner e fotos dos produtos existentes (ex.: demo@demo.com criado antes)
-      db.prepare('UPDATE restaurants SET logo = ?, banner = ?, hours = ? WHERE id = ?').run(logo, banner, s.hours, existing.id);
-      const updProd = db.prepare('UPDATE products SET image = ? WHERE restaurant_id = ? AND name = ?');
+      await all('UPDATE restaurants SET logo = $1, banner = $2, hours = $3 WHERE id = $4', [img(s.logoKey), img(s.bannerKey), s.hours, existing.id]);
       for (const c of s.categories) {
-        for (const p of c.items) updProd.run(localImages[p.img], existing.id, p.name);
+        for (const p of c.items) await all('UPDATE products SET image = $1 WHERE restaurant_id = $2 AND name = $3', [img(p.img), existing.id, p.name]);
       }
-      if (s.pizza) seedPizza(existing.id, s.pizza, localImages);
-      console.log(`↻ Atualizada: ${s.name} (${s.email})`);
+      if (s.pizza) await seedPizza(existing.id, s.pizza, img, ins);
+      log(`↻ Atualizada: ${s.name} (${s.email})`);
       continue;
     }
 
-    const r = insertStore.run(
-      s.email,
-      hashPassword('123456'),
-      s.name,
-      s.slug,
-      s.description,
-      s.category,
-      s.phone,
-      s.address,
-      logo,
-      banner,
-      s.delivery_fee,
-      s.min_order,
-      s.delivery_time,
-      s.hours
-    );
-    const rid = Number(r.lastInsertRowid);
-
-    s.categories.forEach((cat, ci) => {
-      const catId = Number(insertCat.run(rid, cat.name, ci).lastInsertRowid);
-      cat.items.forEach((p, pi) => {
-        insertProd.run(rid, catId, p.name, p.desc, p.price, p.promo, localImages[p.img], p.featured, p.serves, pi);
-      });
+    const { id: rid } = await ins('restaurants', {
+      email: s.email, password_hash: hashPassword('123456'), name: s.name, slug: s.slug, description: s.description,
+      category: s.category, phone: s.phone, address: s.address, logo: img(s.logoKey), banner: img(s.bannerKey),
+      delivery_fee: s.delivery_fee, min_order: s.min_order, delivery_time: s.delivery_time, hours: s.hours,
     });
-    if (s.pizza) seedPizza(rid, s.pizza, localImages);
-
-    console.log(`✔ Criada: ${s.name} (${s.email} / 123456) → /loja/${s.slug}`);
+    for (const [ci, cat] of s.categories.entries()) {
+      const { id: catId } = await ins('categories', { restaurant_id: rid, name: cat.name, position: ci });
+      for (const [pi, p] of cat.items.entries()) {
+        await ins('products', {
+          restaurant_id: rid, category_id: catId, name: p.name, description: p.desc, price: p.price, promo_price: p.promo,
+          image: img(p.img), featured: p.featured, serves: p.serves, position: pi,
+        });
+      }
+    }
+    if (s.pizza) await seedPizza(rid, s.pizza, img, ins);
+    log(`✔ Criada: ${s.name} (${s.email} / 123456) → /loja/${s.slug}`);
   }
 }
 
-function seedPizza(rid, pizza, localImages) {
-  db.prepare('UPDATE restaurants SET pizza_enabled = 1, pizza_pricing = ? WHERE id = ?').run(pizza.pricing || 'max', rid);
-  const hasSizes = db.prepare('SELECT COUNT(*) AS n FROM pizza_sizes WHERE restaurant_id = ?').get(rid).n;
-  if (hasSizes > 0) return;
-
-  const insSize = db.prepare('INSERT INTO pizza_sizes (restaurant_id, name, slices, max_flavors, position) VALUES (?, ?, ?, ?, ?)');
+async function seedPizza(rid, pizza, img, ins) {
+  await all('UPDATE restaurants SET pizza_enabled = 1, pizza_pricing = $1 WHERE id = $2', [pizza.pricing || 'max', rid]);
+  const { n } = await one('SELECT COUNT(*)::int AS n FROM pizza_sizes WHERE restaurant_id = $1', [rid]);
+  if (n > 0) return;
   const sizeIds = {};
-  pizza.sizes.forEach((sz, idx) => {
-    sizeIds[sz.key] = Number(insSize.run(rid, sz.name, sz.slices, sz.max_flavors, idx).lastInsertRowid);
-  });
-
-  const insFlavor = db.prepare('INSERT INTO pizza_flavors (restaurant_id, name, description, category, image, prices, position) VALUES (?, ?, ?, ?, ?, ?, ?)');
-  pizza.flavors.forEach((fl, idx) => {
+  for (const [idx, sz] of pizza.sizes.entries()) {
+    sizeIds[sz.key] = (await ins('pizza_sizes', { restaurant_id: rid, name: sz.name, slices: sz.slices, max_flavors: sz.max_flavors, position: idx })).id;
+  }
+  for (const [idx, fl] of pizza.flavors.entries()) {
     const pricesById = {};
-    for (const [k, v] of Object.entries(fl.prices)) {
-      if (sizeIds[k]) pricesById[sizeIds[k]] = v;
-    }
-    insFlavor.run(rid, fl.name, fl.desc, fl.category, localImages[fl.img], JSON.stringify(pricesById), idx);
-  });
+    for (const [k, v] of Object.entries(fl.prices)) if (sizeIds[k]) pricesById[sizeIds[k]] = v;
+    await ins('pizza_flavors', {
+      restaurant_id: rid, name: fl.name, description: fl.desc, category: fl.category, image: img(fl.img),
+      prices: JSON.stringify(pricesById), position: idx,
+    });
+  }
 }
 
-run().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+module.exports = { seedDemo };
+
+if (require.main === module) {
+  seedDemo().then(() => process.exit(0)).catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}
