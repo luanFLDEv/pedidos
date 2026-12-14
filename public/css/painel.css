@@ -245,3 +245,9 @@
   .hour-row { grid-template-columns: 1fr auto; }
   .hour-times { grid-column: 1 / -1; }
 }
+
+/* faixa do modo demonstração */
+.demo-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  margin: 0 0 16px; padding: 12px 14px; border-radius: 10px; background: #fff7e6; border: 1px solid #f5d48a; color: #6b4a00; font-size: 14px; }
+.demo-banner a:not(.btn) { color: inherit; text-decoration: underline; }
+.demo-banner .btn { white-space: nowrap; }

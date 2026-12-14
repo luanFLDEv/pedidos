@@ -45,6 +45,10 @@ Lojas do `seed` (todas com senha `123456`):
 - `salgados@demo.com` — Rei dos Salgados (`/loja/rei-dos-salgados`)
 - `restaurante@demo.com` — Sabor da Casa Restaurante (`/loja/sabor-da-casa`, horário de almoço)
 
+### Restaurante demo (sem cadastro)
+Em `/entrar` há o botão **Entrar no restaurante demo**, que abre o painel da conta `demo@demo.com` (ou `DEMO_EMAIL`).
+Na demo dá para testar quase tudo; ficam travados: trocar senha, enviar fotos, excluir itens e mudar o link da loja.
+
 ### Personalização de marca
 - **Nome da plataforma:** `window.BRAND` em `public/js/common.js`
 - **Cor principal:** `--brand` em `public/css/base.css`

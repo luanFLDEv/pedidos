@@ -126,16 +126,31 @@ async function createSession(req, res, restaurantId) {
   res.cookie('sid', token, { httpOnly: true, sameSite: 'lax', secure: req.secure, maxAge: SESSION_DAYS * 864e5 });
 }
 
+// Conta de demonstração: qualquer pessoa entra sem cadastro (botão em /entrar)
+const DEMO_EMAIL = (process.env.DEMO_EMAIL || 'demo@demo.com').toLowerCase();
+const DEMO_BLOCKED = 'Na demonstração não dá para fazer isso. Cadastre seu restaurante grátis para usar tudo.';
+
 async function auth(req, res, next) {
   const token = req.cookies.sid;
   if (!token) return res.status(401).json({ error: 'Não autenticado' });
-  const s = await one('SELECT * FROM sessions WHERE token = $1', [token]);
+  const s = await one('SELECT s.*, r.email FROM sessions s JOIN restaurants r ON r.id = s.restaurant_id WHERE s.token = $1', [token]);
   if (!s || Number(s.expires_at) < Date.now()) {
     if (s) await all('DELETE FROM sessions WHERE token = $1', [token]);
     res.clearCookie('sid');
     return res.status(401).json({ error: 'Sessão expirada' });
   }
   req.restaurantId = s.restaurant_id;
+  req.isDemo = s.email === DEMO_EMAIL;
+  next();
+}
+
+// Bloqueia na conta demo o que estragaria a demonstração para os próximos (senha, fotos, exclusões)
+function noDemo(req, res, next) {
+  if (req.isDemo) return res.status(403).json({ error: DEMO_BLOCKED });
+  next();
+}
+function noDemoUpload(req, res, next) {
+  if (req.isDemo && req.file) return res.status(403).json({ error: 'Na demonstração não dá para enviar fotos. Cadastre seu restaurante grátis para usar tudo.' });
   next();
 }
 
@@ -153,7 +168,7 @@ function publicRestaurant(r) {
     status_text: nextOpeningText(hours, !!r.paused),
   };
 }
-const privateRestaurant = (r) => ({ ...publicRestaurant(r), email: r.email });
+const privateRestaurant = (r) => ({ ...publicRestaurant(r), email: r.email, demo: r.email === DEMO_EMAIL });
 const mapProduct = (p) => ({ ...p, featured: !!p.featured, available: !!p.available });
 const mapFlavor = (f) => ({ ...f, prices: safeJSON(f.prices, {}), featured: !!f.featured, available: !!f.available });
 const getRestaurant = (id) => one('SELECT * FROM restaurants WHERE id = $1', [id]);
@@ -212,13 +227,20 @@ app.post('/api/auth/login', authLimit, async (req, res) => {
   res.json({ ok: true });
 });
 
+app.post('/api/auth/demo', authLimit, async (req, res) => {
+  const r = await one('SELECT id FROM restaurants WHERE email = $1', [DEMO_EMAIL]);
+  if (!r) return res.status(404).json({ error: 'A demonstração não está disponível no momento.' });
+  await createSession(req, res, r.id);
+  res.json({ ok: true });
+});
+
 app.post('/api/auth/logout', async (req, res) => {
   if (req.cookies.sid) await all('DELETE FROM sessions WHERE token = $1', [req.cookies.sid]);
   res.clearCookie('sid');
   res.json({ ok: true });
 });
 
-app.put('/api/auth/password', auth, async (req, res) => {
+app.put('/api/auth/password', auth, noDemo, async (req, res) => {
   const { current, next } = req.body || {};
   const r = await getRestaurant(req.restaurantId);
   if (!verifyPassword(String(current || ''), r.password_hash)) return res.status(400).json({ error: 'Senha atual incorreta.' });
@@ -243,7 +265,7 @@ app.put('/api/me', auth, async (req, res) => {
     if (String(b.name).trim().length < 2) return res.status(400).json({ error: 'Nome muito curto.' });
     fields.name = String(b.name).trim().slice(0, 120);
   }
-  if (b.slug !== undefined) fields.slug = await uniqueSlug(b.slug || b.name || r.name, r.id);
+  if (b.slug !== undefined && !req.isDemo) fields.slug = await uniqueSlug(b.slug || b.name || r.name, r.id);
   for (const k of ['description', 'category', 'phone', 'address', 'delivery_time']) {
     if (b[k] !== undefined) fields[k] = String(b[k]).trim().slice(0, 500);
   }
@@ -271,7 +293,7 @@ app.put('/api/me', auth, async (req, res) => {
 });
 
 for (const kind of ['logo', 'banner']) {
-  app.post(`/api/me/${kind}`, auth, upload.single('image'), async (req, res) => {
+  app.post(`/api/me/${kind}`, auth, noDemo, upload.single('image'), async (req, res) => {
     if (!req.file) return res.status(400).json({ error: 'Nenhuma imagem enviada.' });
     const url = await saveImage(req.file);
     const r = await getRestaurant(req.restaurantId);
@@ -279,7 +301,7 @@ for (const kind of ['logo', 'banner']) {
     await removeImage(r[kind]);
     res.json({ url });
   });
-  app.delete(`/api/me/${kind}`, auth, async (req, res) => {
+  app.delete(`/api/me/${kind}`, auth, noDemo, async (req, res) => {
     const r = await getRestaurant(req.restaurantId);
     await all(`UPDATE restaurants SET ${kind} = NULL WHERE id = $1`, [r.id]);
     await removeImage(r[kind]);
@@ -316,7 +338,7 @@ app.post('/api/categories/reorder', auth, async (req, res) => {
   res.json({ ok: true });
 });
 
-app.delete('/api/categories/:id', auth, async (req, res) => {
+app.delete('/api/categories/:id', auth, noDemo, async (req, res) => {
   const row = await one('DELETE FROM categories WHERE id = $1 AND restaurant_id = $2 RETURNING id', [toId(req.params.id), req.restaurantId]);
   if (!row) return res.status(404).json({ error: 'Categoria não encontrada.' });
   res.json({ ok: true });
@@ -359,7 +381,7 @@ async function checkCategory(categoryId, restaurantId) {
   }
 }
 
-app.post('/api/products', auth, upload.single('image'), async (req, res) => {
+app.post('/api/products', auth, upload.single('image'), noDemoUpload, async (req, res) => {
   let data;
   try {
     data = readProductBody(req.body || {}, false);
@@ -375,7 +397,7 @@ app.post('/api/products', auth, upload.single('image'), async (req, res) => {
 });
 
 // PUT aceita multipart (com imagem) ou JSON (edições rápidas: destaque, disponível...)
-app.put('/api/products/:id', auth, upload.single('image'), async (req, res) => {
+app.put('/api/products/:id', auth, upload.single('image'), noDemoUpload, async (req, res) => {
   const p = await one('SELECT * FROM products WHERE id = $1 AND restaurant_id = $2', [toId(req.params.id), req.restaurantId]);
   if (!p) return res.status(404).json({ error: 'Produto não encontrado.' });
   let data;
@@ -401,7 +423,7 @@ app.put('/api/products/:id', auth, upload.single('image'), async (req, res) => {
   res.json(mapProduct(await one('SELECT * FROM products WHERE id = $1', [p.id])));
 });
 
-app.delete('/api/products/:id', auth, async (req, res) => {
+app.delete('/api/products/:id', auth, noDemo, async (req, res) => {
   const p = await one('DELETE FROM products WHERE id = $1 AND restaurant_id = $2 RETURNING *', [toId(req.params.id), req.restaurantId]);
   if (!p) return res.status(404).json({ error: 'Produto não encontrado.' });
   await removeImage(p.image);
@@ -434,7 +456,7 @@ app.put('/api/pizza/sizes/:id', auth, async (req, res) => {
   res.json(await one('UPDATE pizza_sizes SET name = $1, slices = $2, max_flavors = $3 WHERE id = $4 RETURNING *', [name, slices, maxFlavors, s.id]));
 });
 
-app.delete('/api/pizza/sizes/:id', auth, async (req, res) => {
+app.delete('/api/pizza/sizes/:id', auth, noDemo, async (req, res) => {
   const row = await one('DELETE FROM pizza_sizes WHERE id = $1 AND restaurant_id = $2 RETURNING id', [toId(req.params.id), req.restaurantId]);
   if (!row) return res.status(404).json({ error: 'Tamanho não encontrado.' });
   res.json({ ok: true });
@@ -474,7 +496,7 @@ app.get('/api/pizza/flavors', auth, async (req, res) => {
   res.json((await all('SELECT * FROM pizza_flavors WHERE restaurant_id = $1 ORDER BY position, id', [req.restaurantId])).map(mapFlavor));
 });
 
-app.post('/api/pizza/flavors', auth, upload.single('image'), async (req, res) => {
+app.post('/api/pizza/flavors', auth, upload.single('image'), noDemoUpload, async (req, res) => {
   let data;
   try { data = readFlavorBody(req.body || {}, false); } catch (e) { return res.status(400).json({ error: e.message }); }
   if (req.file) data.image = await saveImage(req.file);
@@ -483,7 +505,7 @@ app.post('/api/pizza/flavors', auth, upload.single('image'), async (req, res) =>
   res.json(mapFlavor(await insertRow('pizza_flavors', data)));
 });
 
-app.put('/api/pizza/flavors/:id', auth, upload.single('image'), async (req, res) => {
+app.put('/api/pizza/flavors/:id', auth, upload.single('image'), noDemoUpload, async (req, res) => {
   const f = await one('SELECT * FROM pizza_flavors WHERE id = $1 AND restaurant_id = $2', [toId(req.params.id), req.restaurantId]);
   if (!f) return res.status(404).json({ error: 'Sabor não encontrado.' });
   let data;
@@ -501,7 +523,7 @@ app.put('/api/pizza/flavors/:id', auth, upload.single('image'), async (req, res)
   res.json(mapFlavor(await one('SELECT * FROM pizza_flavors WHERE id = $1', [f.id])));
 });
 
-app.delete('/api/pizza/flavors/:id', auth, async (req, res) => {
+app.delete('/api/pizza/flavors/:id', auth, noDemo, async (req, res) => {
   const f = await one('DELETE FROM pizza_flavors WHERE id = $1 AND restaurant_id = $2 RETURNING *', [toId(req.params.id), req.restaurantId]);
   if (!f) return res.status(404).json({ error: 'Sabor não encontrado.' });
   await removeImage(f.image);
