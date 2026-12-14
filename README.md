@@ -48,3 +48,25 @@ Lojas do `seed` (todas com senha `123456`):
 ### Personalização de marca
 - **Nome da plataforma:** `window.BRAND` em `public/js/common.js`
 - **Cor principal:** `--brand` em `public/css/base.css`
+
+---
+
+## Publicar online
+
+O sistema precisa de um servidor Node **sempre ligado** com **disco persistente** (SQLite + fotos enviadas + pedidos em tempo real via SSE).
+Por isso **não roda na Vercel/Netlify** (funções serverless apagam o disco e cortam conexões longas).
+
+Hospedagens que servem: **Railway**, **Render** (com Disk) ou **Fly.io** (com Volume). Use o `Dockerfile` do repositório e:
+
+1. Crie um volume/disco montado em **`/data`**.
+2. Variáveis de ambiente (já definidas no Dockerfile):
+   - `DATA_DIR=/data/db` — onde fica o `app.db`
+   - `UPLOAD_DIR=/data/uploads` — fotos enviadas
+   - `PORT` — a hospedagem costuma definir sozinha
+3. (Opcional) Para ter as lojas de exemplo, rode uma vez no console do servidor: `node seed.js`.
+
+## Segurança (resumo)
+- O **preço de cada item é recalculado no servidor** a partir do cardápio (o navegador só informa o que foi escolhido: `prod-<id>` ou `pizza-<tamanho>-<sabores>`).
+- Uploads só aceitam imagens; a extensão vem do tipo da imagem e `/uploads` só serve `.jpg/.png/.webp/.gif/.avif`.
+- Limite de tentativas por IP no login/cadastro (20 a cada 15 min) e nos pedidos (15 a cada 10 min).
+- Cookie de sessão `httpOnly`, `SameSite=Lax` e `Secure` quando acessado por HTTPS.

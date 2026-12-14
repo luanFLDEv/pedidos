@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 
-const UPLOAD_DIR = path.join(__dirname, 'uploads');
+const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, 'uploads');
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 function hashPassword(password) {
@@ -349,7 +349,12 @@ async function run() {
   const localImages = {};
   await Promise.all(
     Object.entries(IMAGES).map(async ([key, url]) => {
-      localImages[key] = await downloadImage(`seed-${key}.jpg`, url);
+      try {
+        localImages[key] = await downloadImage(`seed-${key}.jpg`, url);
+      } catch (e) {
+        console.warn(`⚠ Sem foto para ${key} (${e.cause?.code || e.message}); seguindo sem imagem.`);
+        localImages[key] = null;
+      }
     })
   );
   console.log(`✔ ${Object.keys(localImages).length} imagens prontas em uploads/`);

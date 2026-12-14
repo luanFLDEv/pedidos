@@ -12,16 +12,51 @@ const { isOpenNow, nextOpeningText } = require('./hours');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
-const UPLOAD_DIR = path.join(__dirname, 'uploads');
+const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, 'uploads');
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
+// Atrás de proxy/HTTPS (Render, Railway, Fly etc.) para ler o IP real e saber se é HTTPS
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  next();
+});
 app.use(express.json({ limit: '1mb' }));
 app.use(cookieParser());
-app.use('/uploads', express.static(UPLOAD_DIR, { maxAge: '7d' }));
+// Só serve imagens de /uploads (nunca HTML/JS enviados por alguém)
+app.use('/uploads', (req, res, next) => {
+  if (!/\.(jpe?g|png|webp|gif|avif)$/i.test(req.path)) return res.status(404).end();
+  next();
+}, express.static(UPLOAD_DIR, { maxAge: '7d' }));
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
 
 // ---------------------------------------------------------------- helpers
 const SESSION_DAYS = 30;
+
+// Limite simples de tentativas por IP (em memória) contra força bruta e spam de pedidos
+function rateLimit({ windowMs, max, message }) {
+  const hits = new Map();
+  setInterval(() => {
+    const now = Date.now();
+    for (const [k, v] of hits) if (v.reset < now) hits.delete(k);
+  }, windowMs).unref();
+  return (req, res, next) => {
+    const key = req.ip;
+    const now = Date.now();
+    let h = hits.get(key);
+    if (!h || h.reset < now) { h = { n: 0, reset: now + windowMs }; hits.set(key, h); }
+    if (++h.n > max) {
+      res.setHeader('Retry-After', Math.ceil((h.reset - now) / 1000));
+      return res.status(429).json({ error: message });
+    }
+    next();
+  };
+}
+const authLimit = rateLimit({ windowMs: 15 * 60e3, max: 20, message: 'Muitas tentativas. Aguarde alguns minutos e tente de novo.' });
+const orderLimit = rateLimit({ windowMs: 10 * 60e3, max: 15, message: 'Muitos pedidos em pouco tempo. Aguarde alguns minutos.' });
 
 function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -69,7 +104,7 @@ function createSession(res, restaurantId) {
   const token = crypto.randomBytes(32).toString('hex');
   const expires = Date.now() + SESSION_DAYS * 864e5;
   db.prepare('INSERT INTO sessions (token, restaurant_id, expires_at) VALUES (?, ?, ?)').run(token, restaurantId, expires);
-  res.cookie('sid', token, { httpOnly: true, sameSite: 'lax', maxAge: SESSION_DAYS * 864e5 });
+  res.cookie('sid', token, { httpOnly: true, sameSite: 'lax', secure: res.req.secure, maxAge: SESSION_DAYS * 864e5 });
 }
 
 function auth(req, res, next) {
@@ -114,23 +149,25 @@ function mapFlavor(f) {
 }
 
 // ---------------------------------------------------------------- uploads
+const IMAGE_EXT = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif', 'image/avif': '.avif' };
 const upload = multer({
   storage: multer.diskStorage({
     destination: UPLOAD_DIR,
     filename: (req, file, cb) => {
-      const ext = (path.extname(file.originalname) || '.jpg').toLowerCase().replace(/[^.a-z0-9]/g, '');
+      // extensão vem do tipo da imagem, nunca do nome enviado (evita .html disfarçado)
+      const ext = IMAGE_EXT[file.mimetype] || '.jpg';
       cb(null, `${Date.now()}-${crypto.randomBytes(6).toString('hex')}${ext}`);
     },
   }),
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    if (/^image\/(jpeg|png|webp|gif|avif)$/.test(file.mimetype)) cb(null, true);
+    if (IMAGE_EXT[file.mimetype]) cb(null, true);
     else cb(new Error('Envie uma imagem (JPG, PNG, WEBP, GIF ou AVIF).'));
   },
 });
 
 // ---------------------------------------------------------------- auth
-app.post('/api/auth/register', (req, res) => {
+app.post('/api/auth/register', authLimit, (req, res) => {
   const { name, email, password } = req.body || {};
   if (!name || String(name).trim().length < 2) return res.status(400).json({ error: 'Informe o nome do restaurante.' });
   if (!email || !/^\S+@\S+\.\S+$/.test(email)) return res.status(400).json({ error: 'E-mail inválido.' });
@@ -152,7 +189,7 @@ app.post('/api/auth/register', (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/auth/login', (req, res) => {
+app.post('/api/auth/login', authLimit, (req, res) => {
   const { email, password } = req.body || {};
   const r = db.prepare('SELECT * FROM restaurants WHERE email = ?').get(String(email || '').trim().toLowerCase());
   if (!r || !verifyPassword(String(password || ''), r.password_hash)) {
@@ -501,6 +538,50 @@ function mapOrder(o) {
   return { ...o, items: safeJSON(o.items, []) };
 }
 
+// Recalcula um item da sacola a partir do cardápio salvo.
+// Produto: key "prod-<id>" (ou product_id). Pizza: key "pizza-<sizeId>-<flavorId>-<flavorId>..."
+const FRACTIONS = { 2: '½', 3: '⅓', 4: '¼', 5: '⅕', 6: '⅙' };
+function priceOrderItem(r, it) {
+  const qty = Math.max(1, Math.min(50, parseInt(it.qty, 10) || 1));
+  const note = String(it.note || '').slice(0, 200);
+  const key = String(it.key || '');
+
+  const prodMatch = key.match(/^prod-(\d+)$/);
+  const productId = it.product_id ?? (prodMatch && prodMatch[1]);
+  if (productId) {
+    const p = db.prepare('SELECT * FROM products WHERE id = ? AND restaurant_id = ? AND available = 1').get(Number(productId), r.id);
+    if (!p) throw new Error('Um item da sacola não está mais disponível. Remova-o e tente de novo.');
+    return { key: `prod-${p.id}`, name: p.name, details: '', note, qty, unitPrice: p.promo_price || p.price };
+  }
+
+  const pizzaMatch = key.match(/^pizza-(\d+)-(\d+(?:-\d+)*)$/);
+  if (pizzaMatch) {
+    if (!r.pizza_enabled) throw new Error('Esta loja não está vendendo pizzas montadas no momento.');
+    const size = db.prepare('SELECT * FROM pizza_sizes WHERE id = ? AND restaurant_id = ?').get(Number(pizzaMatch[1]), r.id);
+    if (!size) throw new Error('Tamanho de pizza inválido. Monte a pizza de novo.');
+    const ids = [...new Set(pizzaMatch[2].split('-').map(Number))];
+    if (ids.length > size.max_flavors) throw new Error(`O tamanho ${size.name} aceita até ${size.max_flavors} sabores.`);
+    const flavors = ids.map((id) =>
+      db.prepare('SELECT * FROM pizza_flavors WHERE id = ? AND restaurant_id = ? AND available = 1').get(id, r.id));
+    if (flavors.some((f) => !f)) throw new Error('Um sabor da sua pizza não está mais disponível. Monte a pizza de novo.');
+    const prices = flavors.map((f) => safeJSON(f.prices, {})[size.id] || 0).filter((v) => v > 0);
+    if (!prices.length) throw new Error('Sabor sem preço para esse tamanho. Monte a pizza de novo.');
+    const unitPrice = r.pizza_pricing === 'avg'
+      ? Math.round(prices.reduce((a, b) => a + b, 0) / prices.length)
+      : Math.max(...prices);
+    const frac = FRACTIONS[flavors.length] || '';
+    return {
+      key: `pizza-${size.id}-${ids.join('-')}`,
+      name: `Pizza ${size.name} (${size.slices} fatias)`,
+      details: flavors.map((f) => `${frac ? frac + ' ' : ''}${f.name}`).join(' + '),
+      note,
+      qty,
+      unitPrice,
+    };
+  }
+  throw new Error('Item inválido na sacola. Limpe a sacola e adicione os itens de novo.');
+}
+
 const ORDER_STATUSES = new Set(['new', 'preparing', 'dispatched', 'done', 'canceled']);
 
 app.get('/api/orders/stream', auth, (req, res) => {
@@ -538,7 +619,7 @@ app.put('/api/orders/:id/status', auth, (req, res) => {
   res.json(updated);
 });
 
-app.post('/api/public/restaurants/:slug/orders', (req, res) => {
+app.post('/api/public/restaurants/:slug/orders', orderLimit, (req, res) => {
   const r = db.prepare('SELECT * FROM restaurants WHERE slug = ?').get(req.params.slug);
   if (!r) return res.status(404).json({ error: 'Loja não encontrada.' });
   const hours = safeJSON(r.hours, {});
@@ -555,20 +636,17 @@ app.post('/api/public/restaurants/:slug/orders', (req, res) => {
   const rawItems = Array.isArray(b.items) ? b.items : [];
 
   if (!customerName) return res.status(400).json({ error: 'Informe seu nome.' });
+  if (customerPhone.replace(/\D/g, '').length < 8) return res.status(400).json({ error: 'Informe seu WhatsApp para contato.' });
   if (deliveryMode === 'delivery' && !address) return res.status(400).json({ error: 'Informe o endereço de entrega.' });
   if (!rawItems.length) return res.status(400).json({ error: 'A sacola está vazia.' });
 
-  const items = rawItems.slice(0, 50).map((it) => {
-    const qty = Math.max(1, Math.min(50, parseInt(it.qty, 10) || 1));
-    const unitPrice = Math.max(0, Math.round(Number(it.unitPrice) || 0));
-    return {
-      name: String(it.name || 'Item').slice(0, 120),
-      details: String(it.details || '').slice(0, 300),
-      note: String(it.note || '').slice(0, 200),
-      qty,
-      unitPrice,
-    };
-  });
+  // Nome e preço vêm SEMPRE do banco: o navegador só diz o que foi escolhido.
+  let items;
+  try {
+    items = rawItems.slice(0, 50).map((it) => priceOrderItem(r, it));
+  } catch (e) {
+    return res.status(400).json({ error: e.message });
+  }
 
   const subtotal = items.reduce((s, it) => s + it.unitPrice * it.qty, 0);
   if (deliveryMode === 'delivery' && r.min_order > 0 && subtotal < r.min_order) {
@@ -624,11 +702,17 @@ app.use((err, req, res, next) => {
   if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
     return res.status(400).json({ error: 'Imagem muito grande (máx. 5 MB).' });
   }
+  if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Dados inválidos.' });
+  if (err instanceof multer.MulterError || err.message?.startsWith('Envie uma imagem') || err.expose) {
+    return res.status(400).json({ error: err.message });
+  }
   console.error(err);
-  res.status(400).json({ error: err.message || 'Erro inesperado.' });
+  res.status(500).json({ error: 'Erro inesperado.' });
 });
 
-// limpa sessões expiradas na inicialização
-db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
+// limpa sessões expiradas na inicialização e a cada 6 horas
+const cleanSessions = () => db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(Date.now());
+cleanSessions();
+setInterval(cleanSessions, 6 * 3600e3).unref();
 
 app.listen(PORT, () => console.log(`\n  ▶ Servidor rodando em http://localhost:${PORT}\n`));
