@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Quem tá aberto | Restaurantes abertos agora</title>
+  <title>Quem Tá Aberto? | Restaurantes abertos agora</title>
   <meta name="description" content="Veja quem está aberto agora perto de você: lanches, pizzas, restaurantes e mais. Quem está aberto aparece primeiro." />
   <meta name="theme-color" content="#ea1d2c" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <meta property="og:site_name" content="Quem tá aberto" />
-  <meta property="og:title" content="Quem tá aberto | Restaurantes abertos agora" />
+  <meta property="og:site_name" content="Quem Tá Aberto?" />
+  <meta property="og:title" content="Quem Tá Aberto? | Restaurantes abertos agora" />
   <meta property="og:description" content="Veja quem está aberto agora perto de você: lanches, pizzas, restaurantes e mais. Quem está aberto aparece primeiro." />
-  <meta property="og:image" content="https://vitrine-delivery.vercel.app/og.png" />
+  <meta property="og:image" content="https://vitrine-delivery.vercel.app/og.png?v=2" />
   <meta property="og:type" content="website" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -105,6 +105,7 @@
           </div>
           <div class="meta" style="margin-top:6px">
             ${statusPill(r)}
+            ${r.is_demo ? '<span class="pill pill-demo">Loja de exemplo</span>' : ''}
             ${r.promo_count ? `<span class="pill pill-promo">${r.promo_count} ${r.promo_count > 1 ? 'promoções' : 'promoção'}</span>` : ''}
           </div>
           ${hits.length ? `<div class="dish-hit">Tem: <b>${hits.slice(0, 3).map(esc).join('</b>, <b>')}</b>${hits.length > 3 ? ` e mais ${hits.length - 3}` : ''}</div>` : ''}

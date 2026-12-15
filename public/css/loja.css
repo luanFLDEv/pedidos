@@ -226,3 +226,12 @@ body { background: #fff; }
 .pay-note { font-size: 12.5px; color: var(--muted); margin: -4px 0 10px; }
 .bag-other { padding: 18px 4px; text-align: center; }
 .bag-other p { margin: 0 0 8px; }
+
+.demo-bar { display: flex; gap: 10px; align-items: flex-start; background: #eef4ff; color: #1f3d7a; border: 1px solid #cddcff; border-radius: 10px; padding: 12px 14px; margin: 14px 0; font-size: 14px; }
+.pz-extra { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-bottom: 1px solid var(--line); cursor: pointer; font-size: 14.5px; }
+.pz-extra input { width: 18px; height: 18px; accent-color: var(--brand); }
+.pz-extra span { flex: 1; }
+.pz-extra b { font-weight: 600; color: var(--text-strong); }
+.pz-cat-title small { font-weight: 500; color: var(--muted); }
+.pz-f-price { display: flex; flex-direction: column; align-items: flex-end; }
+.bag-gone { color: var(--brand); font-weight: 600; }

@@ -121,7 +121,7 @@ async function cleanup() {
   if (Date.now() - lastCleanup < 6 * 3600e3) return;
   lastCleanup = Date.now();
   await all('DELETE FROM sessions WHERE expires_at < $1', [Date.now()]);
-  await all("DELETE FROM rate_limits WHERE reset_at < $1 AND key <> 'demo-reset'", [Date.now()]);
+  await all("DELETE FROM rate_limits WHERE reset_at < $1 AND key NOT LIKE 'demo-reset%'", [Date.now()]);
 }
 
 async function createSession(req, res, restaurantId) {
@@ -165,10 +165,12 @@ function publicRestaurant(r) {
   const hours = safeJSON(r.hours, {});
   return {
     ...rest,
+    is_demo: !!r.is_demo,
+    pizza_extras: safeJSON(r.pizza_extras, []),
     hours,
     paused: !!r.paused,
     pizza_enabled: !!r.pizza_enabled,
-    pizza_pricing: r.pizza_pricing === 'avg' ? 'avg' : 'max',
+    pizza_pricing: 'max',
     is_open: isOpenNow(hours, !!r.paused),
     status_text: nextOpeningText(hours, !!r.paused),
     closes_in: minutesUntilClose(hours, !!r.paused),
@@ -178,6 +180,7 @@ function publicRestaurant(r) {
 const privateRestaurant = (r) => ({ ...publicRestaurant(r), email: r.email, demo: r.email === DEMO_EMAIL });
 const mapProduct = (p) => ({ ...p, featured: !!p.featured, available: !!p.available });
 const mapFlavor = (f) => ({ ...f, prices: safeJSON(f.prices, {}), featured: !!f.featured, available: !!f.available });
+const flavorPrice = (f, sizeId) => safeJSON(f.prices, {})[sizeId] || 0;
 const getRestaurant = (id) => one('SELECT * FROM restaurants WHERE id = $1', [id]);
 
 // UPDATE/INSERT dinâmico com nomes de coluna fixos (vêm do código, nunca do usuário)
@@ -237,7 +240,7 @@ app.post('/api/auth/login', authLimit, async (req, res) => {
 app.post('/api/auth/demo', authLimit, async (req, res) => {
   // a cada 12h a demo volta ao original (cardápio, fotos e pedidos de exemplo)
   const now = Date.now();
-  const due = await one(`INSERT INTO rate_limits (key, n, reset_at) VALUES ('demo-reset', 0, $1)
+  const due = await one(`INSERT INTO rate_limits (key, n, reset_at) VALUES ('demo-reset-v2', 0, $1)
     ON CONFLICT (key) DO UPDATE SET reset_at = $1 WHERE rate_limits.reset_at < $2 RETURNING key`, [now + DEMO_RESET_HOURS * 3600e3, now]);
   if (due) {
     try { await require('./seed').resetDemo(DEMO_EMAIL); } catch (e) { console.error('reset da demo falhou', e); }
@@ -292,7 +295,20 @@ app.put('/api/me', auth, async (req, res) => {
   }
   if (b.paused !== undefined) fields.paused = bool(b.paused);
   if (b.pizza_enabled !== undefined) fields.pizza_enabled = bool(b.pizza_enabled);
-  if (b.pizza_pricing !== undefined) fields.pizza_pricing = b.pizza_pricing === 'avg' ? 'avg' : 'max';
+  if (b.pizza_extras !== undefined) {
+    // bordas e adicionais da pizza: [{ name, price }]
+    const list = Array.isArray(b.pizza_extras) ? b.pizza_extras.slice(0, 12) : [];
+    const out = [];
+    for (const x of list) {
+      const name = String(x?.name || '').trim().slice(0, 60);
+      if (!name) continue;
+      const price = toCents(x?.price);
+      if (Number.isNaN(price)) return res.status(400).json({ error: `Preço inválido em "${name}".` });
+      if (out.some((o) => o.name.toLowerCase() === name.toLowerCase())) continue;
+      out.push({ name, price: price || 0 });
+    }
+    fields.pizza_extras = JSON.stringify(out);
+  }
   if (b.hours !== undefined) {
     const h = {};
     const okTime = (t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(t);
@@ -588,16 +604,24 @@ async function priceOrderItem(r, it) {
     const rows = await all('SELECT * FROM pizza_flavors WHERE id = ANY($1::int[]) AND restaurant_id = $2 AND available = 1', [ids, r.id]);
     if (rows.length !== ids.length) throw new Error('Um sabor da sua pizza não está mais disponível. Monte a pizza de novo.');
     const flavors = ids.map((id) => rows.find((f) => f.id === id));
-    const prices = flavors.map((f) => safeJSON(f.prices, {})[size.id] || 0).filter((v) => v > 0);
+    const prices = flavors.map((f) => flavorPrice(f, size.id)).filter((v) => v > 0);
     if (!prices.length) throw new Error('Sabor sem preço para esse tamanho. Monte a pizza de novo.');
-    const unitPrice = r.pizza_pricing === 'avg'
-      ? Math.round(prices.reduce((a, b) => a + b, 0) / prices.length)
-      : Math.max(...prices);
+    // vale o preço do sabor mais caro
+    let unitPrice = Math.max(...prices);
+    // bordas/adicionais escolhidos (pelo nome, conferidos com a lista da loja)
+    const extrasList = safeJSON(r.pizza_extras, []);
+    const chosen = [...new Set((Array.isArray(it.extras) ? it.extras : []).map(String))].slice(0, 12).map((n) => {
+      const x = extrasList.find((e) => e.name === n);
+      if (!x) throw new Error('Um adicional da sua pizza não existe mais. Monte a pizza de novo.');
+      return x;
+    });
+    unitPrice += chosen.reduce((s, x) => s + x.price, 0);
     const frac = FRACTIONS[flavors.length] || '';
     return {
       key: `pizza-${size.id}-${ids.join('-')}`,
+      extras: chosen.map((x) => x.name),
       name: `Pizza ${size.name} (${size.slices} fatias)`,
-      details: flavors.map((f) => `${frac ? frac + ' ' : ''}${f.name}`).join(' + '),
+      details: flavors.map((f) => `${frac ? frac + ' ' : ''}${f.name}`).join(' + ') + chosen.map((x) => ` + ${x.name}`).join(''),
       note,
       qty,
       unitPrice,
@@ -660,7 +684,9 @@ app.post('/api/public/restaurants/:slug/orders', orderLimit, async (req, res) =>
 
 // ---------------------------------------------------------------- vitrine pública
 app.get('/api/public/restaurants', async (req, res) => {
-  const rows = (await all('SELECT * FROM restaurants')).map(publicRestaurant);
+  // HIDE_DEMO_STORES=1 esconde as lojas de exemplo da vitrine (continuam abrindo pelo link)
+  const sql = process.env.HIDE_DEMO_STORES === '1' ? 'SELECT * FROM restaurants WHERE COALESCE(is_demo, 0) = 0' : 'SELECT * FROM restaurants';
+  const rows = (await all(sql)).map(publicRestaurant);
   const promoCount = await all(`SELECT restaurant_id, COUNT(*)::int AS n FROM products
     WHERE promo_price IS NOT NULL AND available = 1 GROUP BY restaurant_id`);
   const promos = Object.fromEntries(promoCount.map((x) => [x.restaurant_id, x.n]));
@@ -691,7 +717,7 @@ app.get('/api/public/restaurants/:slug', async (req, res) => {
     restaurant: publicRestaurant(r),
     categories,
     products: products.map(mapProduct),
-    pizza: { enabled: !!r.pizza_enabled, pricing: r.pizza_pricing === 'avg' ? 'avg' : 'max', sizes, flavors: flavors.map(mapFlavor) },
+    pizza: { enabled: !!r.pizza_enabled, pricing: 'max', sizes, flavors: flavors.map(mapFlavor) },
   });
 });
 

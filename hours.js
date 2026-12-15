@@ -18,6 +18,7 @@ function isOpenNow(hours, paused, now = new Date()) {
   const today = hours?.[day];
   if (today?.open) {
     const f = toMin(today.from), t = toMin(today.to);
+    if (f === t) return true; // 24 horas
     if (t > f ? mins >= f && mins < t : mins >= f) return true;
   }
   const yesterday = hours?.[(day + 6) % 7];
@@ -34,6 +35,8 @@ function nextOpeningText(hours, paused, now = new Date()) {
   const { day, mins } = localNow(now);
 
   if (isOpenNow(hours, paused, now)) {
+    const h0 = hours?.[day];
+    if (h0?.open && h0.from === h0.to) return 'Aberto 24 horas';
     const y = hours?.[(day + 6) % 7];
     if (y?.open && toMin(y.to) <= toMin(y.from) && mins < toMin(y.to)) return `Aberto até ${y.to}`;
     return `Aberto até ${hours[day].to}`;
@@ -57,12 +60,13 @@ function minutesUntilClose(hours, paused, now = new Date()) {
   if (y?.open && toMin(y.to) <= toMin(y.from) && mins < toMin(y.to)) return toMin(y.to) - mins;
   const h = hours[day];
   const f = toMin(h.from), t = toMin(h.to);
+  if (f === t) return null; // 24 horas
   return t > f ? t - mins : 24 * 60 - mins + t;
 }
 
 // Abre de madrugada: algum dia passa da meia-noite (ex.: 18:00 → 02:00)
 function opensLate(hours) {
-  return Object.values(hours || {}).some((h) => h?.open && toMin(h.to) <= toMin(h.from) && toMin(h.to) > 0);
+  return Object.values(hours || {}).some((h) => h?.open && (h.from === h.to || (toMin(h.to) < toMin(h.from) && toMin(h.to) > 0)));
 }
 
 module.exports = { isOpenNow, nextOpeningText, minutesUntilClose, opensLate, DAYS };

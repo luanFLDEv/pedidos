@@ -1,4 +1,4 @@
-# Quem tá aberto — plataforma de delivery
+# Quem Tá Aberto? — plataforma de delivery
 
 Marketplace onde todos os restaurantes da região ficam no mesmo lugar. Quem tem fotos melhores, preços atrativos e **está aberto no momento** aparece primeiro para o cliente e leva o pedido.
 
@@ -60,6 +60,14 @@ Na demo ficam travados: trocar senha, enviar fotos, excluir itens e mudar o link
 - **Loja:** status atualiza sem recarregar; aviso quando a sacola é de outra loja; pagamento deixado claro como **na entrega/retirada**; WhatsApp não abre mais sozinho (vira botão opcional); validação de WhatsApp com DDD, endereço com número, troco e loja que fechou; sem envio duplo.
 - **Painel → Perfil → Divulgue sua loja:** link para copiar/mandar no WhatsApp, **QR Code** para baixar e imagem de **story “Aberto agora”** pronta (1080×1920).
 - Favicon, imagem de compartilhamento (`public/og.png`) e descrições para Google/WhatsApp.
+
+## Novidades da rodada 2
+- **Lojas de exemplo** marcadas na vitrine e na loja ("Loja de exemplo", pedidos de teste), sem telefone nem endereço fictícios. `HIDE_DEMO_STORES=1` esconde elas da vitrine quando houver lojas reais.
+- **Demo sempre aberta** (24 h) para dar para testar a qualquer hora; horário `de == até` vale como 24 horas.
+- **Montador de pizza:** com mais de um sabor vale sempre o **sabor mais caro**; **bordas/adicionais** cadastráveis no painel (Pizzas → Bordas e adicionais). O servidor confere sabores e adicionais.
+- **Sacola:** item que esgotou ou foi pausado aparece marcado e trava o envio.
+- **Story:** com a loja fechada mostra "Abre hoje às …" em vez de "Aberto agora".
+- Marca **Quem Tá Aberto?**.
 
 ## Publicar na Vercel
 

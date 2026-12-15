@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Painel do restaurante | Quem tá aberto</title>
+  <title>Painel do restaurante | Quem Tá Aberto?</title>
   <meta name="description" content="Painel do restaurante." />
   <meta name="theme-color" content="#ea1d2c" />
   <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-  <meta property="og:site_name" content="Quem tá aberto" />
-  <meta property="og:title" content="Painel do restaurante | Quem tá aberto" />
+  <meta property="og:site_name" content="Quem Tá Aberto?" />
+  <meta property="og:title" content="Painel do restaurante | Quem Tá Aberto?" />
   <meta property="og:description" content="Painel do restaurante." />
-  <meta property="og:image" content="https://vitrine-delivery.vercel.app/og.png" />
+  <meta property="og:image" content="https://vitrine-delivery.vercel.app/og.png?v=2" />
   <meta property="og:type" content="website" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -125,7 +125,8 @@
             </div>
             <div class="share-story">
               <canvas id="story-canvas" width="1080" height="1920"></canvas>
-              <button class="btn btn-sm" id="story-download" type="button">Baixar imagem “Aberto agora” para o story</button>
+              <button class="btn btn-sm btn-block" id="story-download" type="button">Baixar imagem para o story</button>
+              <small class="muted" id="story-hint">A imagem mostra se a loja está aberta agora. Gere de novo quando abrir.</small>
             </div>
           </div>
         </div>
@@ -205,13 +206,7 @@
             <span class="switch"><input type="checkbox" id="pizza-enabled" /><span class="slider"></span></span>
             <div><strong>Ativar montador de pizzas na loja</strong><small>Exibe a seção "Monte sua pizza" no topo da sua loja pública.</small></div>
           </label>
-          <div class="field" style="margin:12px 0 0;max-width:360px">
-            <label>Regra de preço com mais de 1 sabor</label>
-            <select id="pizza-pricing">
-              <option value="max">Pelo sabor de maior valor (padrão)</option>
-              <option value="avg">Pela média dos sabores escolhidos</option>
-            </select>
-          </div>
+          <p class="muted" style="margin:12px 0 0">Com mais de 1 sabor, vale o preço do sabor mais caro.</p>
         </div>
 
         <div class="panel">
@@ -228,6 +223,15 @@
             <button class="btn btn-sm" id="new-flavor"><span data-icon="plus" class="ic-sm"></span>Novo sabor</button>
           </div>
           <div id="flavors-list"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head row-between">
+            <div><h2>Bordas e adicionais</h2><p class="muted">Opções que o cliente pode somar a qualquer pizza (ex.: borda de catupiry, bacon extra).</p></div>
+            <button class="btn btn-sm" id="new-extra" type="button"><span data-icon="plus" class="ic-sm"></span>Adicionar</button>
+          </div>
+          <div id="extras-list"></div>
+          <button class="btn btn-sm" id="save-extras" type="button" style="margin-top:12px">Salvar bordas e adicionais</button>
         </div>
       </section>
 

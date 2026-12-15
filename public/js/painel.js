@@ -483,14 +483,16 @@ async function renderStory() {
   ctx.font = '800 76px Inter, sans-serif';
   const yEnd = wrapText(ctx, me.name, W / 2, 1000, 940, 86);
   // selo
-  const until = me.is_open && me.status_text.startsWith('Aberto até') ? me.status_text.replace('Aberto', 'abertos') : 'aberto hoje';
+  const until = me.status_text.startsWith('Aberto até') ? me.status_text.replace('Aberto', 'abertos')
+    : me.status_text === 'Aberto 24 horas' ? 'abertos 24 horas' : 'abertos';
   ctx.font = '800 64px Inter, sans-serif';
-  const label = '🟢 ABERTO AGORA';
+  // fechada agora: o story vira "abre às ..." em vez de mentir que está aberto
+  const label = me.is_open ? '🟢 ABERTO AGORA' : `🕐 ${me.status_text.toUpperCase()}`;
   const bw = ctx.measureText(label).width + 90;
   ctx.fillStyle = '#fff'; roundRect(ctx, W / 2 - bw / 2, yEnd + 60, bw, 120, 60); ctx.fill();
-  ctx.fillStyle = '#0f7a40'; ctx.fillText(label, W / 2, yEnd + 143);
+  ctx.fillStyle = me.is_open ? '#0f7a40' : '#a35a00'; ctx.fillText(label, W / 2, yEnd + 143);
   ctx.fillStyle = '#fff'; ctx.font = '600 46px Inter, sans-serif';
-  ctx.fillText(me.is_open ? `Estamos ${until}. Peça já!` : 'Confira nosso horário e cardápio', W / 2, yEnd + 260);
+  ctx.fillText(me.is_open ? `Estamos ${until}. Peça já!` : 'Já separa o pedido e confere o cardápio', W / 2, yEnd + 260);
   // QR + link
   const qrSize = 380, qy = H - 640;
   ctx.fillStyle = '#fff'; roundRect(ctx, W / 2 - qrSize / 2 - 20, qy - 20, qrSize + 40, qrSize + 40, 28); ctx.fill();
@@ -650,9 +652,41 @@ $('#password-form').addEventListener('submit', async (e) => {
 });
 
 // ---------------------------------------------------------------- pizzas
+// ---------------------------------------------------------------- bordas e adicionais da pizza
+let extrasDraft = null;
+function renderExtras() {
+  if (!extrasDraft) extrasDraft = (state.me.pizza_extras || []).map((x) => ({ name: x.name, price: centsToInput(x.price) }));
+  $('#extras-list').innerHTML = extrasDraft.length ? extrasDraft.map((x, i) => `
+    <div class="extra-row" data-xi="${i}">
+      <input type="text" class="x-name" maxlength="60" value="${esc(x.name)}" placeholder="Ex.: Borda de catupiry" />
+      <div class="input-prefix"><span>+ R$</span><input type="text" inputmode="numeric" class="money x-price" value="${esc(x.price)}" placeholder="0,00" /></div>
+      <button class="icon-btn" type="button" data-xdel title="Remover">${ICONS.trash}</button>
+    </div>`).join('') : '<p class="muted" style="margin:0">Nenhuma borda ou adicional ainda.</p>';
+  $$('.x-price').forEach(moneyMask);
+}
+function readExtras() {
+  extrasDraft = $$('.extra-row').map((row) => ({ name: $('.x-name', row).value, price: $('.x-price', row).value }));
+}
+$('#new-extra').addEventListener('click', () => { readExtras(); extrasDraft.push({ name: '', price: '' }); renderExtras(); $$('.x-name').at(-1)?.focus(); });
+$('#extras-list').addEventListener('click', (e) => {
+  if (!e.target.closest('[data-xdel]')) return;
+  readExtras();
+  extrasDraft.splice(Number(e.target.closest('.extra-row').dataset.xi), 1);
+  renderExtras();
+});
+$('#save-extras').addEventListener('click', async () => {
+  readExtras();
+  try {
+    state.me = await api('/api/me', { method: 'PUT', body: { pizza_extras: extrasDraft.filter((x) => x.name.trim()) } });
+    extrasDraft = null;
+    renderExtras();
+    toast('Bordas e adicionais salvos!');
+  } catch (err) { toast(err.message, 'error'); }
+});
+
 function renderPizzas() {
+  renderExtras();
   $('#pizza-enabled').checked = !!state.me.pizza_enabled;
-  $('#pizza-pricing').value = state.me.pizza_pricing || 'max';
 
   const sl = $('#sizes-list');
   if (!state.pizzaSizes.length) {
@@ -702,12 +736,6 @@ $('#pizza-enabled').addEventListener('change', async (e) => {
   } catch (err) { e.target.checked = !e.target.checked; toast(err.message, 'error'); }
 });
 
-$('#pizza-pricing').addEventListener('change', async (e) => {
-  try {
-    state.me = await api('/api/me', { method: 'PUT', body: { pizza_pricing: e.target.value } });
-    toast('Regra de preço atualizada!');
-  } catch (err) { toast(err.message, 'error'); }
-});
 
 // Tamanhos
 let editingSize = null;
@@ -897,6 +925,7 @@ const parseDbDate = (s) => new Date(String(s).replace(' ', 'T') + (String(s).end
 const minutesSince = (s) => Math.max(0, Math.floor((Date.now() - parseDbDate(s).getTime()) / 60000));
 const clockTime = (s) => parseDbDate(s).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 const waLink = (phone) => {
+  if (state.me?.demo) return ''; // pedidos de exemplo: não abre WhatsApp de ninguém
   const d = String(phone || '').replace(/\D/g, '');
   return d ? `https://wa.me/${d.length <= 11 ? '55' + d : d}` : '';
 };
@@ -1121,7 +1150,7 @@ function connectOrderStream() {
 setInterval(() => {
   if (!state.me) return;
   renderOrders();
-  if (!state.orders.some((o) => o.status === 'new')) document.title = 'Painel do restaurante | Quem tá aberto';
+  if (!state.orders.some((o) => o.status === 'new')) document.title = 'Painel do restaurante | Quem Tá Aberto?';
 }, 30000);
 
 init();

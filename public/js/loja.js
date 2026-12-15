@@ -83,7 +83,8 @@ function pushItemToBag(item) {
   bag.deliveryFee = r.delivery_fee || 0;
   bag.minOrder = r.min_order || 0;
 
-  const existing = bag.items.find((x) => x.key === item.key && (x.note || '') === (item.note || ''));
+  const sameExtras = (a, b) => (a.extras || []).join('|') === (b.extras || []).join('|');
+  const existing = bag.items.find((x) => x.key === item.key && (x.note || '') === (item.note || '') && sameExtras(x, item));
   if (existing) existing.qty += item.qty;
   else bag.items.push(item);
 
@@ -150,9 +151,8 @@ setInterval(async () => {
   if (!data || document.hidden) return;
   try {
     const fresh = await api(`/api/public/restaurants/${encodeURIComponent(slug)}`);
-    const a = data.restaurant, b = fresh.restaurant;
-    const bucket = (r) => `${r.is_open}|${r.closes_in != null && r.closes_in <= 30 ? r.closes_in : ''}|${r.status_text}`;
-    if (bucket(a) === bucket(b)) return;
+    const bucket = (d) => { const r = d.restaurant; return `${r.is_open}|${r.closes_in != null && r.closes_in <= 30 ? r.closes_in : ''}|${r.status_text}|${d.products.map((p) => p.id).join()}|${d.pizza.flavors.map((f) => f.id).join()}`; };
+    if (bucket(data) === bucket(fresh)) return;
     const y = window.scrollY;
     data = fresh;
     render();
@@ -204,6 +204,7 @@ function render() {
         <button class="link-btn" id="open-info">Ver mais</button>
       </div>
     </div>
+    ${r.is_demo ? `<div class="demo-bar">🧪 <div><b>Loja de exemplo.</b> Ela existe para você conhecer como o site funciona. Pedidos feitos aqui são de teste e não são entregues.</div></div>` : ''}
     ${r.is_open ? '' : `<div class="closed-bar">${ICONS.clock}<div><b>Loja fechada no momento.</b> ${esc(r.status_text)}. Você pode ver o cardápio à vontade.</div></div>`}
 
     ${sections.length ? `
@@ -355,23 +356,26 @@ function openProduct(id) {
 }
 
 // ---------------------------------------------------------------- Montador de Pizza
-const pzState = { sizeId: null, flavors: [], qty: 1, note: '' };
+const pzState = { sizeId: null, flavors: [], extras: [], qty: 1, note: '' };
+const flavorPrice = (f, sizeId) => f?.prices?.[sizeId] || 0;
+const pizzaExtras = () => data.restaurant.pizza_extras || [];
 const FRACTIONS = { 1: '', 2: '½', 3: '⅓', 4: '¼', 5: '⅕', 6: '⅙' };
 
 function calcPizzaPrice() {
   const sizeId = pzState.sizeId;
   const prices = pzState.flavors
-    .map((fid) => data.pizza.flavors.find((f) => f.id === fid)?.prices?.[sizeId] || 0)
+    .map((fid) => flavorPrice(data.pizza.flavors.find((f) => f.id === fid), sizeId))
     .filter((v) => v > 0);
   if (!prices.length) return 0;
-  if (data.pizza.pricing === 'avg') return Math.round(prices.reduce((a, b) => a + b, 0) / prices.length);
-  return Math.max(...prices);
+  const extras = pizzaExtras().filter((x) => pzState.extras.includes(x.name)).reduce((s, x) => s + x.price, 0);
+  return Math.max(...prices) + extras; // vale o sabor mais caro
 }
 
 function openPizzaBuilder(sizeId) {
   const sizes = data.pizza.sizes;
   pzState.sizeId = sizeId || sizes[0].id;
   pzState.flavors = [];
+  pzState.extras = [];
   pzState.qty = 1;
   pzState.note = '';
   renderPizzaBuilder();
@@ -388,7 +392,7 @@ function renderPizzaBuilder() {
     .filter((fid) => data.pizza.flavors.find((f) => f.id === fid)?.prices?.[size.id] > 0)
     .slice(0, size.max_flavors);
 
-  const ruleText = data.pizza.pricing === 'avg' ? 'Preço pela média dos sabores' : 'Preço pelo sabor de maior valor';
+  const ruleText = 'Vale o preço do sabor mais caro';
   document.getElementById('pz-title').textContent = `Pizza ${size.name}`;
   document.getElementById('pz-subtitle').textContent = `${size.slices} fatias • até ${size.max_flavors} ${size.max_flavors === 1 ? 'sabor' : 'sabores'} • ${ruleText}`;
 
@@ -425,6 +429,14 @@ function renderPizzaBuilder() {
           </div>`;
       }).join('');
     }).join('')}
+    ${pizzaExtras().length ? `
+      <div class="pz-cat-title">Borda e adicionais <small>(opcional)</small></div>
+      ${pizzaExtras().map((x) => `
+        <label class="pz-extra">
+          <input type="checkbox" data-pz-extra="${esc(x.name)}" ${pzState.extras.includes(x.name) ? 'checked' : ''} />
+          <span>${esc(x.name)}</span>
+          <b>${x.price ? `+ ${money(x.price)}` : 'grátis'}</b>
+        </label>`).join('')}` : ''}
     <div style="margin-top:14px">
       <input type="text" class="pm-note" id="pz-note" maxlength="160" value="${esc(pzState.note)}" placeholder="Observação (ex.: borda sem cebola, bem assada)" />
     </div>
@@ -474,6 +486,13 @@ document.getElementById('pz-body').addEventListener('click', (e) => {
   renderPizzaBuilder();
 });
 
+document.getElementById('pz-body').addEventListener('change', (e) => {
+  const x = e.target.closest('[data-pz-extra]');
+  if (!x) return;
+  const name = x.dataset.pzExtra;
+  pzState.extras = x.checked ? [...new Set([...pzState.extras, name])] : pzState.extras.filter((n) => n !== name);
+  syncPizzaFooter();
+});
 document.getElementById('pz-body').addEventListener('input', (e) => {
   if (e.target.id === 'pz-note') pzState.note = e.target.value;
 });
@@ -484,12 +503,14 @@ document.getElementById('pz-add').addEventListener('click', () => {
   const size = data.pizza.sizes.find((s) => s.id === pzState.sizeId);
   const selected = pzState.flavors.map((id) => data.pizza.flavors.find((f) => f.id === id)).filter(Boolean);
   const frac = FRACTIONS[selected.length] || '';
-  const details = selected.map((f) => `${frac ? frac + ' ' : ''}${f.name}`).join(' + ');
+  const extras = pizzaExtras().filter((x) => pzState.extras.includes(x.name)).map((x) => x.name);
+  const details = selected.map((f) => `${frac ? frac + ' ' : ''}${f.name}`).join(' + ') + extras.map((n) => ` + ${n}`).join('');
   const unit = calcPizzaPrice();
   const sortedIds = [...pzState.flavors].sort((a, b) => a - b).join('-');
   const added = addToBag({
     key: `pizza-${size.id}-${sortedIds}`,
     type: 'pizza',
+    extras,
     name: `Pizza ${size.name} (${size.slices} fatias)`,
     details,
     unitPrice: unit,
@@ -549,6 +570,20 @@ function renderBagDrawer() {
     return;
   }
 
+  // confere com o cardápio atual: item pausado/removido não pode seguir para o pedido
+  const unavailable = (it) => {
+    const pm = String(it.key).match(/^prod-(\d+)$/);
+    if (pm) return !data?.products.some((p) => p.id === Number(pm[1]));
+    const zm = String(it.key).match(/^pizza-(\d+)-([\d-]+)$/);
+    if (zm) {
+      if (!data?.pizza?.enabled || !data.pizza.sizes.some((s) => s.id === Number(zm[1]))) return true;
+      if (zm[2].split('-').some((id) => !data.pizza.flavors.some((f) => f.id === Number(id)))) return true;
+      return (it.extras || []).some((n) => !pizzaExtras().some((x) => x.name === n));
+    }
+    return false;
+  };
+  const gone = data ? bag.items.filter(unavailable) : [];
+
   const cust = loadCustomer();
   const sub = bag.items.reduce((s, it) => s + it.unitPrice * it.qty, 0);
   const fee = deliveryMode === 'delivery' ? (bag.deliveryFee || 0) : 0;
@@ -564,6 +599,7 @@ function renderBagDrawer() {
             ${it.details ? `<small>${esc(it.details)}</small>` : ''}
             ${it.note ? `<small><i>Obs.: ${esc(it.note)}</i></small>` : ''}
             <div class="bag-item-price">${money(it.unitPrice * it.qty)}</div>
+            ${gone.includes(it) ? '<small class="bag-gone">Esgotado agora. Remova para continuar.</small>' : ''}
           </div>
           <div class="qty-box sm">
             <button type="button" data-bact="dec">−</button>
@@ -605,8 +641,9 @@ function renderBagDrawer() {
     <div class="bag-line"><span>${deliveryMode === 'delivery' ? 'Taxa de entrega' : 'Retirada'}</span><span>${fee ? money(fee) : 'Grátis'}</span></div>
     <div class="bag-line total"><span>Total</span><span>${money(total)}</span></div>
     ${missingMin ? `<p class="muted" style="color:var(--brand);font-size:13px;margin:8px 0 0">Pedido mínimo para entrega: ${money(bag.minOrder)} (faltam ${money(bag.minOrder - sub)}).</p>` : ''}
+    ${gone.length ? `<p class="muted" style="color:var(--brand);font-size:13px;margin:8px 0 0">${gone.length > 1 ? 'Alguns itens acabaram' : 'Um item acabou'} enquanto você escolhia. Remova da sacola para enviar.</p>` : ''}
     ${data && !data.restaurant.is_open ? `<p class="muted" style="color:var(--brand);font-size:13px;margin:8px 0 0">A loja fechou. ${esc(data.restaurant.status_text)}.</p>` : ''}
-    <button type="button" class="btn btn-block" id="send-wa" style="margin-top:12px" ${missingMin || (data && !data.restaurant.is_open) ? 'disabled' : ''}>Enviar pedido para a loja</button>
+    <button type="button" class="btn btn-block" id="send-wa" style="margin-top:12px" ${missingMin || gone.length || (data && !data.restaurant.is_open) ? 'disabled' : ''}>Enviar pedido para a loja</button>
   `;
 }
 

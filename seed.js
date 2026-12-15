@@ -84,8 +84,8 @@ const STORES = [
     slug: 'burger-da-esquina',
     description: 'Hambúrguer artesanal na brasa, pão brioche e muito queijo. Desde 2015.',
     category: 'Lanches',
-    phone: '(11) 99999-0001',
-    address: 'Rua das Flores, 123 - Centro',
+    phone: '',
+    address: 'Endereço de exemplo',
     delivery_fee: 599,
     min_order: 2000,
     delivery_time: '30-45',
@@ -123,8 +123,8 @@ const STORES = [
     slug: 'pastel-do-ze',
     description: 'Massa sequinha e crocante frita na hora, com recheio generoso de ponta a ponta.',
     category: 'Pastel',
-    phone: '(11) 99999-0002',
-    address: 'Av. Brasil, 450 - Vila Nova',
+    phone: '',
+    address: 'Endereço de exemplo',
     delivery_fee: 0,
     min_order: 1500,
     delivery_time: '20-35',
@@ -161,8 +161,8 @@ const STORES = [
     slug: 'sabor-da-casa',
     description: 'Comida caseira feita no fogão a lenha, porções fartas e tempero de verdade.',
     category: 'Brasileira',
-    phone: '(11) 99999-0003',
-    address: 'Rua Sete de Setembro, 88 - Centro',
+    phone: '',
+    address: 'Endereço de exemplo',
     delivery_fee: 499,
     min_order: 2500,
     delivery_time: '35-50',
@@ -200,8 +200,8 @@ const STORES = [
     slug: 'churros-da-praca',
     description: 'Churros crocantes por fora, macios por dentro e muito recheio artesanal.',
     category: 'Doces & Bolos',
-    phone: '(11) 99999-0004',
-    address: 'Praça da Matriz, 15 - Centro',
+    phone: '',
+    address: 'Endereço de exemplo',
     delivery_fee: 399,
     min_order: 1500,
     delivery_time: '20-35',
@@ -237,8 +237,8 @@ const STORES = [
     slug: 'rei-dos-salgados',
     description: 'Coxinhas, risoles, bolinhos e combos quentinhos para o seu lanche ou festa.',
     category: 'Lanches',
-    phone: '(11) 99999-0005',
-    address: 'Rua XV de Novembro, 310 - Jardim América',
+    phone: '',
+    address: 'Endereço de exemplo',
     delivery_fee: 0,
     min_order: 1800,
     delivery_time: '25-40',
@@ -275,16 +275,22 @@ const STORES = [
     slug: 'bella-napoli',
     description: 'Massa de fermentação natural 48h, assada em forno a lenha a 450°C.',
     category: 'Pizza',
-    phone: '(11) 99999-0006',
-    address: 'Av. Itália, 780 - Bela Vista',
+    phone: '',
+    address: 'Endereço de exemplo',
     delivery_fee: 700,
     min_order: 3500,
     delivery_time: '35-55',
-    hours: makeHours('17:30', '02:00'),
+    hours: makeHours('00:00', '00:00'), // demo: aberta 24 horas para dar para testar
     logoKey: 'pizza_logo',
     bannerKey: 'pizza_banner',
     pizza: {
       pricing: 'max',
+      extras: [
+        { name: 'Borda de catupiry', price: 900 },
+        { name: 'Borda de cheddar', price: 900 },
+        { name: 'Borda de chocolate', price: 1100 },
+        { name: 'Bacon extra', price: 600 },
+      ],
       sizes: [
         { key: 'broto', name: 'Broto', slices: 4, max_flavors: 1 },
         { key: 'media', name: 'Média', slices: 6, max_flavors: 2 },
@@ -337,7 +343,8 @@ async function seedDemo({ log = console.log } = {}) {
   for (const s of STORES) {
     const existing = await one('SELECT id FROM restaurants WHERE email = $1', [s.email]);
     if (existing) {
-      await all('UPDATE restaurants SET logo = $1, banner = $2, hours = $3 WHERE id = $4', [img(s.logoKey), img(s.bannerKey), s.hours, existing.id]);
+      await all('UPDATE restaurants SET logo = $1, banner = $2, hours = $3, phone = $4, address = $5, is_demo = 1 WHERE id = $6',
+        [img(s.logoKey), img(s.bannerKey), s.hours, s.phone, s.address, existing.id]);
       for (const c of s.categories) {
         for (const p of c.items) await all('UPDATE products SET image = $1 WHERE restaurant_id = $2 AND name = $3', [img(p.img), existing.id, p.name]);
       }
@@ -349,7 +356,7 @@ async function seedDemo({ log = console.log } = {}) {
     const { id: rid } = await ins('restaurants', {
       email: s.email, password_hash: hashPassword('123456'), name: s.name, slug: s.slug, description: s.description,
       category: s.category, phone: s.phone, address: s.address, logo: img(s.logoKey), banner: img(s.bannerKey),
-      delivery_fee: s.delivery_fee, min_order: s.min_order, delivery_time: s.delivery_time, hours: s.hours,
+      delivery_fee: s.delivery_fee, min_order: s.min_order, delivery_time: s.delivery_time, hours: s.hours, is_demo: 1,
     });
     for (const [ci, cat] of s.categories.entries()) {
       const { id: catId } = await ins('categories', { restaurant_id: rid, name: cat.name, position: ci });
@@ -366,7 +373,7 @@ async function seedDemo({ log = console.log } = {}) {
 }
 
 async function seedPizza(rid, pizza, img, ins) {
-  await all('UPDATE restaurants SET pizza_enabled = 1, pizza_pricing = $1 WHERE id = $2', [pizza.pricing || 'max', rid]);
+  await all('UPDATE restaurants SET pizza_enabled = 1, pizza_pricing = $1, pizza_extras = $2 WHERE id = $3', [pizza.pricing || 'max', JSON.stringify(pizza.extras || []), rid]);
   const { n } = await one('SELECT COUNT(*)::int AS n FROM pizza_sizes WHERE restaurant_id = $1', [rid]);
   if (n > 0) return;
   const sizeIds = {};
@@ -385,19 +392,19 @@ async function seedPizza(rid, pizza, img, ins) {
 
 // Pedidos de exemplo para o restaurante demo (preços tirados do próprio cardápio)
 const DEMO_ORDERS = [
-  { min: 2, status: 'new', name: 'Mariana Souza', phone: '(71) 99812-4410', mode: 'delivery', address: 'Rua das Acácias, 88, ap 302 - Pituba', pay: 'Pix',
+  { min: 2, status: 'new', name: 'Mariana Souza', phone: '(71) 90000-0000', mode: 'delivery', address: 'Rua das Acácias, 88, ap 302 - Pituba', pay: 'Pix',
     items: [{ pizza: ['familia', ['Calabresa', 'Quatro Queijos']], qty: 1 }, { product: 'Coca-Cola 2L', qty: 1 }] },
-  { min: 6, status: 'new', name: 'Carlos Henrique', phone: '(71) 98765-2201', mode: 'pickup', pay: 'Dinheiro', change: '100,00',
+  { min: 6, status: 'new', name: 'Carlos Henrique', phone: '(71) 90000-0000', mode: 'pickup', pay: 'Dinheiro', change: '100,00',
     items: [{ pizza: ['grande', ['Margherita']], qty: 1, note: 'Bem assada, por favor' }] },
-  { min: 14, status: 'preparing', name: 'Juliana Alves', phone: '(71) 99654-1290', mode: 'delivery', address: 'Av. Sete de Setembro, 1500 - Vitória', pay: 'Cartão',
+  { min: 14, status: 'preparing', name: 'Juliana Alves', phone: '(71) 90000-0000', mode: 'delivery', address: 'Av. Sete de Setembro, 1500 - Vitória', pay: 'Cartão',
     items: [{ pizza: ['media', ['Pepperoni Especial', 'Suprema da Casa']], qty: 2 }] },
-  { min: 27, status: 'dispatched', name: 'Rafael Lima', phone: '(71) 98111-7788', mode: 'delivery', address: 'Rua Chile, 22 - Centro', pay: 'Pix',
+  { min: 27, status: 'dispatched', name: 'Rafael Lima', phone: '(71) 90000-0000', mode: 'delivery', address: 'Rua Chile, 22 - Centro', pay: 'Pix',
     items: [{ product: 'Pizza Pepperoni Especial', qty: 1 }, { product: 'Coca-Cola 2L', qty: 1 }] },
-  { min: 75, status: 'done', name: 'Patrícia Gomes', phone: '(71) 99332-5566', mode: 'pickup', pay: 'Pix',
+  { min: 75, status: 'done', name: 'Patrícia Gomes', phone: '(71) 90000-0000', mode: 'pickup', pay: 'Pix',
     items: [{ pizza: ['broto', ['Rúcula com Tomate Seco']], qty: 2 }] },
-  { min: 110, status: 'done', name: 'Bruno Carvalho', phone: '(71) 98444-0099', mode: 'delivery', address: 'Rua do Canal, 310 - Rio Vermelho', pay: 'Cartão',
+  { min: 110, status: 'done', name: 'Bruno Carvalho', phone: '(71) 90000-0000', mode: 'delivery', address: 'Rua do Canal, 310 - Rio Vermelho', pay: 'Cartão',
     items: [{ pizza: ['familia', ['Margherita', 'Calabresa', 'Quatro Queijos', 'Suprema da Casa']], qty: 1 }] },
-  { min: 140, status: 'canceled', name: 'Lucas Prado', phone: '(71) 99000-1122', mode: 'delivery', address: 'Rua A, 10 - Barra', pay: 'Dinheiro',
+  { min: 140, status: 'canceled', name: 'Lucas Prado', phone: '(71) 90000-0000', mode: 'delivery', address: 'Rua A, 10 - Barra', pay: 'Dinheiro',
     items: [{ product: 'Pizza Suprema da Casa', qty: 1 }] },
 ];
 const FRAC = { 2: '½', 3: '⅓', 4: '¼' };
@@ -420,7 +427,7 @@ async function seedDemoOrders(email) {
       const size = sizes.find((x) => x.name === sizeKey[sk]);
       const fl = names.map((n) => flavors.find((f) => f.name === n));
       const prices = fl.map((f) => JSON.parse(f.prices)[size.id] || 0);
-      const unit = r.pizza_pricing === 'avg' ? Math.round(prices.reduce((a, b) => a + b, 0) / prices.length) : Math.max(...prices);
+      const unit = Math.max(...prices);
       const frac = FRAC[fl.length] || '';
       return { key: `pizza-${size.id}-${fl.map((f) => f.id).sort((a, b) => a - b).join('-')}`, name: `Pizza ${size.name} (${size.slices} fatias)`,
         details: fl.map((f) => `${frac ? frac + ' ' : ''}${f.name}`).join(' + '), note: it.note || '', qty: it.qty, unitPrice: unit };
