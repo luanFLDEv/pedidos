@@ -14,7 +14,7 @@ O diferencial de quem vende mais ali dentro é simples e visual:
 1. **Quem está aberto aparece primeiro** — se está cedo ou tarde da noite e o cliente vê que você está aberto naquela hora, é com você que ele faz o pedido.
 2. **Quem se destaca visualmente leva o cliente** — fotos bonitas dos produtos, banner caprichado, logo, destaques no topo e preços/promoções atrativos fazem o cliente escolher a sua loja mesmo nunca tendo comprado antes.
 
-*Nome da plataforma:* **Quem tá aberto** (definido em `window.BRAND`, `public/js/common.js`; cor em `public/css/base.css`).
+*Nome da plataforma:* **Quem Tá Aberto?** (definido em `window.BRAND`, `public/js/common.js`; cor em `public/css/base.css`).
 
 ---
 

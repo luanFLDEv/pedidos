@@ -261,3 +261,11 @@
 .share-story { display: flex; flex-direction: column; gap: 10px; }
 .share-story canvas { width: 100%; height: auto; border-radius: 12px; box-shadow: var(--shadow); }
 @media (max-width: 760px) { .share-grid { grid-template-columns: 1fr; } .share-story canvas { max-width: 240px; } }
+
+.share-story .btn { white-space: normal; line-height: 1.25; }
+.share-story small { font-size: 12px; }
+.extra-row { display: grid; grid-template-columns: 1fr 150px 40px; gap: 8px; align-items: center; margin-bottom: 8px; }
+@media (max-width: 560px) { .extra-row { grid-template-columns: 1fr 120px 36px; } }
+.extra-row .input-prefix input { padding-left: 52px !important; }
+.extra-row input { width: 100%; min-width: 0; }
+.extra-row .input-prefix { min-width: 0; }

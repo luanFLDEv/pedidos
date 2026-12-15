@@ -97,6 +97,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .pill-open { background: var(--green-soft); color: #0f7a40; }
 .pill-closed { background: #f0f0f0; color: var(--muted); }
 .pill-warn { background: #fff4e0; color: #a35a00; }
+.pill-demo { background: #eef4ff; color: #1f3d7a; }
 .pill-promo { background: var(--green); color: #fff; }
 .pill-featured { background: #fff4e0; color: #b26a00; }
 .pill-off { background: #f0f0f0; color: var(--muted); }
