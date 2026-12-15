@@ -206,13 +206,7 @@
             <span class="switch"><input type="checkbox" id="pizza-enabled" /><span class="slider"></span></span>
             <div><strong>Ativar montador de pizzas na loja</strong><small>Exibe a seção "Monte sua pizza" no topo da sua loja pública.</small></div>
           </label>
-          <div class="field" style="margin:12px 0 0;max-width:360px">
-            <label>Regra de preço com mais de 1 sabor</label>
-            <select id="pizza-pricing">
-              <option value="max">Pelo sabor de maior valor (padrão)</option>
-              <option value="avg">Pela média dos sabores escolhidos</option>
-            </select>
-          </div>
+          <p class="muted" style="margin:12px 0 0">Com mais de 1 sabor, vale o preço do sabor mais caro.</p>
         </div>
 
         <div class="panel">
@@ -370,11 +364,6 @@
               <label>Preço por tamanho</label>
               <div class="size-prices" id="fm-prices"></div>
               <span class="hint">Deixe em branco se não vender nesse tamanho.</span>
-            </div>
-            <div class="field" style="max-width:220px">
-              <label>Promoção (desconto %)</label>
-              <div class="input-prefix"><span>%</span><input type="number" name="promo_pct" min="0" max="90" step="1" placeholder="0" /></div>
-              <span class="hint">Vale em todos os tamanhos. 0 = sem promoção.</span>
             </div>
             <label class="check-line">
               <span class="switch"><input type="checkbox" name="available" checked /><span class="slider"></span></span>

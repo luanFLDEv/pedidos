@@ -687,7 +687,6 @@ $('#save-extras').addEventListener('click', async () => {
 function renderPizzas() {
   renderExtras();
   $('#pizza-enabled').checked = !!state.me.pizza_enabled;
-  $('#pizza-pricing').value = state.me.pizza_pricing || 'max';
 
   const sl = $('#sizes-list');
   if (!state.pizzaSizes.length) {
@@ -712,7 +711,7 @@ function renderPizzas() {
       const priceTags = state.pizzaSizes
         .filter((s) => f.prices?.[s.id])
         .map((s) => `${esc(s.name)}: <b>${money(f.prices[s.id])}</b>`)
-        .join(' • ') + (f.promo_pct ? ` • <span class="pill pill-promo">-${f.promo_pct}%</span>` : '');
+        .join(' • ');
       return `
         <div class="prod-row ${f.available ? '' : 'off'}" data-fid="${f.id}">
           <div class="prod-thumb" data-fact="edit" style="${f.image ? `background-image:url('${esc(f.image)}')` : ''}">${f.image ? '' : ICONS.image}</div>
@@ -737,12 +736,6 @@ $('#pizza-enabled').addEventListener('change', async (e) => {
   } catch (err) { e.target.checked = !e.target.checked; toast(err.message, 'error'); }
 });
 
-$('#pizza-pricing').addEventListener('change', async (e) => {
-  try {
-    state.me = await api('/api/me', { method: 'PUT', body: { pizza_pricing: e.target.value } });
-    toast('Regra de preço atualizada!');
-  } catch (err) { toast(err.message, 'error'); }
-});
 
 // Tamanhos
 let editingSize = null;
@@ -816,7 +809,6 @@ function openFlavorModal(f = null) {
   fForm.category.value = f?.category || 'Tradicionais';
   fForm.description.value = f?.description || '';
   fForm.available.checked = f ? f.available : true;
-  fForm.promo_pct.value = f?.promo_pct || '';
 
   $('#fm-prices').innerHTML = state.pizzaSizes.map((s) => `
     <div class="size-price-item">
@@ -859,7 +851,6 @@ fForm.addEventListener('submit', async (e) => {
   fd.append('description', fForm.description.value);
   fd.append('prices', JSON.stringify(prices));
   fd.append('available', fForm.available.checked ? '1' : '0');
-  fd.append('promo_pct', fForm.promo_pct.value || '0');
   if (pendingFlavorImg) fd.append('image', pendingFlavorImg);
   if (removeFlavorImg) fd.append('remove_image', '1');
 

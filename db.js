@@ -113,7 +113,6 @@ CREATE TABLE IF NOT EXISTS orders (
 CREATE INDEX IF NOT EXISTS idx_orders_restaurant ON orders(restaurant_id, status, id);
 
 -- colunas novas (rodada 2)
-ALTER TABLE pizza_flavors ADD COLUMN IF NOT EXISTS promo_pct INTEGER DEFAULT 0;
 ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS pizza_extras TEXT DEFAULT '[]';
 ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS is_demo INTEGER DEFAULT 0;
 

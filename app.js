@@ -170,7 +170,7 @@ function publicRestaurant(r) {
     hours,
     paused: !!r.paused,
     pizza_enabled: !!r.pizza_enabled,
-    pizza_pricing: r.pizza_pricing === 'avg' ? 'avg' : 'max',
+    pizza_pricing: 'max',
     is_open: isOpenNow(hours, !!r.paused),
     status_text: nextOpeningText(hours, !!r.paused),
     closes_in: minutesUntilClose(hours, !!r.paused),
@@ -179,12 +179,8 @@ function publicRestaurant(r) {
 }
 const privateRestaurant = (r) => ({ ...publicRestaurant(r), email: r.email, demo: r.email === DEMO_EMAIL });
 const mapProduct = (p) => ({ ...p, featured: !!p.featured, available: !!p.available });
-const mapFlavor = (f) => ({ ...f, prices: safeJSON(f.prices, {}), promo_pct: f.promo_pct || 0, featured: !!f.featured, available: !!f.available });
-// preço do sabor no tamanho, já com o desconto promocional (%)
-const flavorPrice = (f, sizeId) => {
-  const base = safeJSON(f.prices, {})[sizeId] || 0;
-  return base && f.promo_pct > 0 ? Math.round(base * (100 - f.promo_pct) / 100) : base;
-};
+const mapFlavor = (f) => ({ ...f, prices: safeJSON(f.prices, {}), featured: !!f.featured, available: !!f.available });
+const flavorPrice = (f, sizeId) => safeJSON(f.prices, {})[sizeId] || 0;
 const getRestaurant = (id) => one('SELECT * FROM restaurants WHERE id = $1', [id]);
 
 // UPDATE/INSERT dinâmico com nomes de coluna fixos (vêm do código, nunca do usuário)
@@ -299,7 +295,6 @@ app.put('/api/me', auth, async (req, res) => {
   }
   if (b.paused !== undefined) fields.paused = bool(b.paused);
   if (b.pizza_enabled !== undefined) fields.pizza_enabled = bool(b.pizza_enabled);
-  if (b.pizza_pricing !== undefined) fields.pizza_pricing = b.pizza_pricing === 'avg' ? 'avg' : 'max';
   if (b.pizza_extras !== undefined) {
     // bordas e adicionais da pizza: [{ name, price }]
     const list = Array.isArray(b.pizza_extras) ? b.pizza_extras.slice(0, 12) : [];
@@ -524,7 +519,6 @@ function readFlavorBody(b, partial) {
   }
   if (b.featured !== undefined) out.featured = bool(b.featured);
   if (b.available !== undefined) out.available = bool(b.available);
-  if (b.promo_pct !== undefined) out.promo_pct = Math.max(0, Math.min(90, parseInt(b.promo_pct, 10) || 0));
   return out;
 }
 
@@ -612,9 +606,8 @@ async function priceOrderItem(r, it) {
     const flavors = ids.map((id) => rows.find((f) => f.id === id));
     const prices = flavors.map((f) => flavorPrice(f, size.id)).filter((v) => v > 0);
     if (!prices.length) throw new Error('Sabor sem preço para esse tamanho. Monte a pizza de novo.');
-    let unitPrice = r.pizza_pricing === 'avg'
-      ? Math.round(prices.reduce((a, b) => a + b, 0) / prices.length)
-      : Math.max(...prices);
+    // vale o preço do sabor mais caro
+    let unitPrice = Math.max(...prices);
     // bordas/adicionais escolhidos (pelo nome, conferidos com a lista da loja)
     const extrasList = safeJSON(r.pizza_extras, []);
     const chosen = [...new Set((Array.isArray(it.extras) ? it.extras : []).map(String))].slice(0, 12).map((n) => {
@@ -724,7 +717,7 @@ app.get('/api/public/restaurants/:slug', async (req, res) => {
     restaurant: publicRestaurant(r),
     categories,
     products: products.map(mapProduct),
-    pizza: { enabled: !!r.pizza_enabled, pricing: r.pizza_pricing === 'avg' ? 'avg' : 'max', sizes, flavors: flavors.map(mapFlavor) },
+    pizza: { enabled: !!r.pizza_enabled, pricing: 'max', sizes, flavors: flavors.map(mapFlavor) },
   });
 });
 

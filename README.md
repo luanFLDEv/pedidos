@@ -64,7 +64,7 @@ Na demo ficam travados: trocar senha, enviar fotos, excluir itens e mudar o link
 ## Novidades da rodada 2
 - **Lojas de exemplo** marcadas na vitrine e na loja ("Loja de exemplo", pedidos de teste), sem telefone nem endereço fictícios. `HIDE_DEMO_STORES=1` esconde elas da vitrine quando houver lojas reais.
 - **Demo sempre aberta** (24 h) para dar para testar a qualquer hora; horário `de == até` vale como 24 horas.
-- **Montador de pizza:** promoção por sabor (% de desconto) e **bordas/adicionais** cadastráveis no painel (Pizzas → Bordas e adicionais). O servidor confere sabores, promoção e adicionais.
+- **Montador de pizza:** com mais de um sabor vale sempre o **sabor mais caro**; **bordas/adicionais** cadastráveis no painel (Pizzas → Bordas e adicionais). O servidor confere sabores e adicionais.
 - **Sacola:** item que esgotou ou foi pausado aparece marcado e trava o envio.
 - **Story:** com a loja fechada mostra "Abre hoje às …" em vez de "Aberto agora".
 - Marca **Quem Tá Aberto?**.

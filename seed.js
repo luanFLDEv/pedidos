@@ -298,7 +298,7 @@ const STORES = [
         { key: 'familia', name: 'Família', slices: 12, max_flavors: 4 },
       ],
       flavors: [
-        { name: 'Margherita', promo_pct: 15, category: 'Tradicionais', desc: 'Molho de tomate italiano, mussarela fresca, manjericão e azeite.', img: 'pizza_marg', prices: { broto: 3290, media: 4490, grande: 5490, familia: 6890 } },
+        { name: 'Margherita', category: 'Tradicionais', desc: 'Molho de tomate italiano, mussarela fresca, manjericão e azeite.', img: 'pizza_marg', prices: { broto: 3290, media: 4490, grande: 5490, familia: 6890 } },
         { name: 'Calabresa', category: 'Tradicionais', desc: 'Calabresa fatiada, cebola roxa, azeitonas pretas e orégano.', img: 'pizza_calabresa', prices: { broto: 3190, media: 4290, grande: 5290, familia: 6690 } },
         { name: 'Quatro Queijos', category: 'Tradicionais', desc: 'Mussarela, provolone, parmesão e gorgonzola.', img: 'pizza_quatro', prices: { broto: 3590, media: 4890, grande: 5990, familia: 7490 } },
         { name: 'Pepperoni Especial', category: 'Especiais', desc: 'Pepperoni artesanal crocante com borda recheada de catupiry.', img: 'pizza_pep', prices: { broto: 3890, media: 5290, grande: 6490, familia: 7990 } },
@@ -385,7 +385,7 @@ async function seedPizza(rid, pizza, img, ins) {
     for (const [k, v] of Object.entries(fl.prices)) if (sizeIds[k]) pricesById[sizeIds[k]] = v;
     await ins('pizza_flavors', {
       restaurant_id: rid, name: fl.name, description: fl.desc, category: fl.category, image: img(fl.img),
-      prices: JSON.stringify(pricesById), position: idx, promo_pct: fl.promo_pct || 0,
+      prices: JSON.stringify(pricesById), position: idx,
     });
   }
 }
@@ -426,8 +426,8 @@ async function seedDemoOrders(email) {
       const [sk, names] = it.pizza;
       const size = sizes.find((x) => x.name === sizeKey[sk]);
       const fl = names.map((n) => flavors.find((f) => f.name === n));
-      const prices = fl.map((f) => { const b = JSON.parse(f.prices)[size.id] || 0; return f.promo_pct ? Math.round(b * (100 - f.promo_pct) / 100) : b; });
-      const unit = r.pizza_pricing === 'avg' ? Math.round(prices.reduce((a, b) => a + b, 0) / prices.length) : Math.max(...prices);
+      const prices = fl.map((f) => JSON.parse(f.prices)[size.id] || 0);
+      const unit = Math.max(...prices);
       const frac = FRAC[fl.length] || '';
       return { key: `pizza-${size.id}-${fl.map((f) => f.id).sort((a, b) => a - b).join('-')}`, name: `Pizza ${size.name} (${size.slices} fatias)`,
         details: fl.map((f) => `${frac ? frac + ' ' : ''}${f.name}`).join(' + '), note: it.note || '', qty: it.qty, unitPrice: unit };

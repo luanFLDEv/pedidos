@@ -357,11 +357,7 @@ function openProduct(id) {
 
 // ---------------------------------------------------------------- Montador de Pizza
 const pzState = { sizeId: null, flavors: [], extras: [], qty: 1, note: '' };
-// preço do sabor no tamanho, com a promoção (%) do sabor
-const flavorPrice = (f, sizeId) => {
-  const base = f?.prices?.[sizeId] || 0;
-  return base && f.promo_pct > 0 ? Math.round(base * (100 - f.promo_pct) / 100) : base;
-};
+const flavorPrice = (f, sizeId) => f?.prices?.[sizeId] || 0;
 const pizzaExtras = () => data.restaurant.pizza_extras || [];
 const FRACTIONS = { 1: '', 2: '½', 3: '⅓', 4: '¼', 5: '⅕', 6: '⅙' };
 
@@ -372,8 +368,7 @@ function calcPizzaPrice() {
     .filter((v) => v > 0);
   if (!prices.length) return 0;
   const extras = pizzaExtras().filter((x) => pzState.extras.includes(x.name)).reduce((s, x) => s + x.price, 0);
-  if (data.pizza.pricing === 'avg') return Math.round(prices.reduce((a, b) => a + b, 0) / prices.length) + extras;
-  return Math.max(...prices) + extras;
+  return Math.max(...prices) + extras; // vale o sabor mais caro
 }
 
 function openPizzaBuilder(sizeId) {
@@ -397,7 +392,7 @@ function renderPizzaBuilder() {
     .filter((fid) => data.pizza.flavors.find((f) => f.id === fid)?.prices?.[size.id] > 0)
     .slice(0, size.max_flavors);
 
-  const ruleText = data.pizza.pricing === 'avg' ? 'Preço pela média dos sabores' : 'Preço pelo sabor de maior valor';
+  const ruleText = 'Vale o preço do sabor mais caro';
   document.getElementById('pz-title').textContent = `Pizza ${size.name}`;
   document.getElementById('pz-subtitle').textContent = `${size.slices} fatias • até ${size.max_flavors} ${size.max_flavors === 1 ? 'sabor' : 'sabores'} • ${ruleText}`;
 
@@ -429,9 +424,7 @@ function renderPizzaBuilder() {
               <h4>${sel && frac ? `<span class="pill pill-featured">${frac}</span>` : ''}${esc(f.name)}</h4>
               ${f.description ? `<p>${esc(f.description)}</p>` : ''}
             </div>
-            <div class="pz-f-price">${f.promo_pct > 0
-              ? `<span class="price-promo">${money(flavorPrice(f, size.id))}</span><span class="price-old">${money(f.prices[size.id])}</span>`
-              : money(f.prices[size.id])}</div>
+            <div class="pz-f-price">${money(f.prices[size.id])}</div>
             <div class="pz-check">${sel ? '✓' : ''}</div>
           </div>`;
       }).join('');
