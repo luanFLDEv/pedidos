@@ -45,8 +45,9 @@ function updateBagIndicators() {
   bar.classList.toggle('hidden', count === 0);
   if (count > 0) {
     document.getElementById('hb-total').textContent = money(sub);
-    document.getElementById('hb-count').textContent = label;
-    document.getElementById('bb-count').textContent = label;
+    const other = data && bag.restaurantId !== data.restaurant.id;
+    document.getElementById('hb-count').textContent = other ? `${label} · ${bag.restaurantName}` : label;
+    document.getElementById('bb-count').textContent = other ? `${label} de ${bag.restaurantName}` : label;
     document.getElementById('bb-total').textContent = money(sub);
   }
 }
@@ -137,6 +138,29 @@ function pizzaSizeCard(s) {
   </div>`;
 }
 
+// Selo de status: "Aberto agora", "Fecha em 20 min" ou "Fechado"
+function openPill(r) {
+  if (!r.is_open) return '<span class="pill pill-closed"><span class="dot"></span>Fechado</span>';
+  if (r.closes_in != null && r.closes_in <= 30) return `<span class="pill pill-warn"><span class="dot"></span>Fecha em ${r.closes_in} min</span>`;
+  return '<span class="pill pill-open"><span class="dot"></span>Aberto agora</span>';
+}
+
+// Atualiza o status (aberto/fechado) a cada minuto, sem recarregar a página
+setInterval(async () => {
+  if (!data || document.hidden) return;
+  try {
+    const fresh = await api(`/api/public/restaurants/${encodeURIComponent(slug)}`);
+    const a = data.restaurant, b = fresh.restaurant;
+    const bucket = (r) => `${r.is_open}|${r.closes_in != null && r.closes_in <= 30 ? r.closes_in : ''}|${r.status_text}`;
+    if (bucket(a) === bucket(b)) return;
+    const y = window.scrollY;
+    data = fresh;
+    render();
+    window.scrollTo(0, y);
+    if (document.getElementById('bag-drawer').classList.contains('open') && !sending) renderBagDrawer();
+  } catch {}
+}, 60000);
+
 // ---------------------------------------------------------------- Render da loja
 function render() {
   const { restaurant: r, categories, products, pizza } = data;
@@ -165,7 +189,7 @@ function render() {
       <div class="store-logo" ${bg(r.logo)}>${r.logo ? '' : esc(r.name.charAt(0).toUpperCase())}</div>
       <div class="store-title">
         <h1>${esc(r.name)}
-          <span class="pill ${r.is_open ? 'pill-open' : 'pill-closed'}"><span class="dot"></span>${r.is_open ? 'Aberto agora' : 'Fechado'}</span>
+          ${openPill(r)}
         </h1>
         <div class="store-meta">
           <span>${esc(r.category)}</span>
@@ -479,6 +503,7 @@ document.getElementById('pz-add').addEventListener('click', () => {
 // ---------------------------------------------------------------- Gaveta da Sacola & WhatsApp
 let deliveryMode = 'delivery'; // 'delivery' | 'pickup'
 let payMethod = 'Pix';
+let sending = false;
 
 function openBag() {
   renderBagDrawer();
@@ -507,6 +532,19 @@ function renderBagDrawer() {
 
   if (!bag.items.length) {
     body.innerHTML = `<div class="empty">${ICONS.bag}<h3>Sua sacola está vazia</h3><p>Adicione itens do cardápio para fazer seu pedido.</p></div>`;
+    foot.classList.add('hidden');
+    return;
+  }
+
+  // sacola de outra loja: avisa e leva até ela, em vez de finalizar daqui
+  if (data && bag.restaurantId !== data.restaurant.id) {
+    body.innerHTML = `
+      <div class="bag-other">
+        <p>Esta sacola é de <b>${esc(bag.restaurantName)}</b>, não de ${esc(data.restaurant.name)}.</p>
+        <p class="muted">${bag.items.reduce((n, it) => n + it.qty, 0)} item(ns) • ${money(bag.items.reduce((s, it) => s + it.unitPrice * it.qty, 0))}</p>
+        <a class="btn btn-block" href="/loja/${encodeURIComponent(bag.restaurantSlug)}">Ir para ${esc(bag.restaurantName)} e finalizar</a>
+        <button type="button" class="btn btn-outline btn-block" id="bag-clear" style="margin-top:10px">Esvaziar sacola</button>
+      </div>`;
     foot.classList.add('hidden');
     return;
   }
@@ -542,17 +580,18 @@ function renderBagDrawer() {
         <button type="button" class="seg-btn ${deliveryMode === 'pickup' ? 'active' : ''}" data-dmode="pickup">Retirar na loja</button>
       </div>
       <div class="field" style="margin-bottom:10px"><label>Seu nome *</label><input type="text" id="c-name" value="${esc(cust.name || '')}" placeholder="Como podemos te chamar?" /></div>
-      <div class="field" style="margin-bottom:10px"><label>Seu WhatsApp *</label><input type="tel" id="c-phone" value="${esc(cust.phone || '')}" placeholder="(11) 99999-9999" /></div>
+      <div class="field" style="margin-bottom:10px"><label>Seu WhatsApp *</label><input type="tel" id="c-phone" value="${esc(cust.phone || '')}" placeholder="(71) 99999-9999" inputmode="tel" autocomplete="tel" /></div>
       <div class="field ${deliveryMode === 'pickup' ? 'hidden' : ''}" style="margin-bottom:10px" id="c-addr-wrap">
         <label>Endereço de entrega *</label><input type="text" id="c-addr" value="${esc(cust.address || '')}" placeholder="Rua, número, bairro e complemento" />
       </div>
-      <div class="field" style="margin-bottom:10px"><label>Forma de pagamento</label>
+      <div class="field" style="margin-bottom:10px"><label>Pagamento ${deliveryMode === 'pickup' ? 'na retirada' : 'na entrega'}</label>
         <select id="c-pay">
           <option ${payMethod === 'Pix' ? 'selected' : ''}>Pix</option>
           <option ${payMethod === 'Cartão' ? 'selected' : ''}>Cartão</option>
           <option ${payMethod === 'Dinheiro' ? 'selected' : ''}>Dinheiro</option>
         </select>
       </div>
+      <p class="pay-note">Você paga direto para a loja ${deliveryMode === 'pickup' ? 'quando retirar' : 'quando o pedido chegar'}. Nada é cobrado pelo site.</p>
       <div class="field ${payMethod === 'Dinheiro' ? '' : 'hidden'}" style="margin-bottom:10px" id="c-change-wrap">
         <label>Troco para quanto?</label><input type="text" id="c-change" placeholder="Ex.: R$ 100,00 (ou sem troco)" />
       </div>
@@ -566,7 +605,8 @@ function renderBagDrawer() {
     <div class="bag-line"><span>${deliveryMode === 'delivery' ? 'Taxa de entrega' : 'Retirada'}</span><span>${fee ? money(fee) : 'Grátis'}</span></div>
     <div class="bag-line total"><span>Total</span><span>${money(total)}</span></div>
     ${missingMin ? `<p class="muted" style="color:var(--brand);font-size:13px;margin:8px 0 0">Pedido mínimo para entrega: ${money(bag.minOrder)} (faltam ${money(bag.minOrder - sub)}).</p>` : ''}
-    <button type="button" class="btn btn-block" id="send-wa" style="margin-top:12px" ${missingMin ? 'disabled' : ''}>Enviar pedido pelo WhatsApp</button>
+    ${data && !data.restaurant.is_open ? `<p class="muted" style="color:var(--brand);font-size:13px;margin:8px 0 0">A loja fechou. ${esc(data.restaurant.status_text)}.</p>` : ''}
+    <button type="button" class="btn btn-block" id="send-wa" style="margin-top:12px" ${missingMin || (data && !data.restaurant.is_open) ? 'disabled' : ''}>Enviar pedido para a loja</button>
   `;
 }
 
@@ -612,12 +652,20 @@ document.getElementById('bag-foot').addEventListener('click', async (e) => {
   const change = document.getElementById('c-change').value.trim();
   const orderNote = document.getElementById('c-note').value.trim();
 
+  if (sending) return;
   if (!name) return toast('Informe seu nome para enviar o pedido.', 'error');
-  if (!cPhone) return toast('Informe seu WhatsApp para contato.', 'error');
-  if (deliveryMode === 'delivery' && !address) return toast('Informe o endereço de entrega.', 'error');
+  const digits = cPhone.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+  if (digits.length < 10 || digits.length > 11) return toast('Informe seu WhatsApp com DDD. Ex.: (71) 99999-9999', 'error');
+  if (deliveryMode === 'delivery' && (address.length < 10 || !/\d/.test(address))) return toast('Informe o endereço completo: rua, número e bairro.', 'error');
+  if (payMethod === 'Dinheiro' && change && !/sem/i.test(change)) {
+    const c = Number(change.replace(/[^\d,.]/g, '').replace(/\.(?=\d{3})/g, '').replace(',', '.'));
+    const sub0 = bag.items.reduce((s, it) => s + it.unitPrice * it.qty, 0) + (deliveryMode === 'delivery' ? bag.deliveryFee || 0 : 0);
+    if (!c || c * 100 < sub0) return toast(`O troco precisa ser maior que o total (${money(sub0)}).`, 'error');
+  }
 
   localStorage.setItem(CUSTOMER_KEY, JSON.stringify({ name, phone: cPhone, address }));
 
+  sending = true;
   btn.disabled = true;
   btn.textContent = 'Enviando pedido…';
 
@@ -637,8 +685,9 @@ document.getElementById('bag-foot').addEventListener('click', async (e) => {
       },
     });
   } catch (err) {
+    sending = false;
     btn.disabled = false;
-    btn.textContent = 'Enviar pedido pelo WhatsApp';
+    btn.textContent = 'Enviar pedido para a loja';
     return toast(err.message, 'error');
   }
 
@@ -676,12 +725,13 @@ document.getElementById('bag-foot').addEventListener('click', async (e) => {
     <div class="empty" style="padding:36px 12px">
       <div class="pill pill-open" style="font-size:14px;padding:6px 14px;margin-bottom:14px">Pedido #${created.code} recebido!</div>
       <h3>Pedido enviado para o restaurante</h3>
-      <p>O estabelecimento já recebeu seu pedido no painel.</p>
-      ${waUrl ? `<a class="btn btn-block" href="${waUrl}" target="_blank" rel="noopener" style="margin-top:16px">Enviar também no WhatsApp</a>` : ''}
+      <p>A loja já recebeu seu pedido e vai confirmar com você pelo WhatsApp informado.</p>
+      <p class="muted">Pagamento (${esc(payMethod)}) ${deliveryMode === 'pickup' ? 'na retirada' : 'na entrega'}, direto com a loja.</p>
+      ${waUrl ? `<a class="btn btn-outline btn-block" href="${waUrl}" target="_blank" rel="noopener" style="margin-top:16px">Falar com a loja no WhatsApp (opcional)</a>` : ''}
       <button type="button" class="btn btn-outline btn-block" id="bag-done-close" style="margin-top:10px">Voltar ao cardápio</button>
     </div>`;
   document.getElementById('bag-done-close').onclick = closeBag;
-  if (waUrl) window.open(waUrl, '_blank', 'noopener');
+  sending = false;
 });
 
 // ---------------------------------------------------------------- Modal Info

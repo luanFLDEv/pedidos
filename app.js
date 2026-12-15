@@ -6,7 +6,7 @@ const express = require('express');
 const cookieParser = require('cookie-parser');
 const multer = require('multer');
 const { all, one } = require('./db');
-const { isOpenNow, nextOpeningText } = require('./hours');
+const { isOpenNow, nextOpeningText, minutesUntilClose, opensLate } = require('./hours');
 const { saveImage, removeImage, UPLOAD_DIR, USE_BLOB } = require('./storage');
 
 const app = express();
@@ -28,7 +28,11 @@ app.use('/api', async (req, res, next) => {
     seedChecked = true;
     try {
       const { n } = await one('SELECT COUNT(*)::int AS n FROM restaurants');
-      if (!n) await require('./seed').seedDemo({ log: () => {} });
+      if (!n) {
+        const seed = require('./seed');
+        await seed.seedDemo({ log: () => {} });
+        await seed.seedDemoOrders(DEMO_EMAIL);
+      }
     } catch (e) {
       console.warn('Seed de exemplo não rodou:', e.message);
     }
@@ -117,7 +121,7 @@ async function cleanup() {
   if (Date.now() - lastCleanup < 6 * 3600e3) return;
   lastCleanup = Date.now();
   await all('DELETE FROM sessions WHERE expires_at < $1', [Date.now()]);
-  await all('DELETE FROM rate_limits WHERE reset_at < $1', [Date.now()]);
+  await all("DELETE FROM rate_limits WHERE reset_at < $1 AND key <> 'demo-reset'", [Date.now()]);
 }
 
 async function createSession(req, res, restaurantId) {
@@ -127,7 +131,8 @@ async function createSession(req, res, restaurantId) {
 }
 
 // Conta de demonstração: qualquer pessoa entra sem cadastro (botão em /entrar)
-const DEMO_EMAIL = (process.env.DEMO_EMAIL || 'demo@demo.com').toLowerCase();
+const DEMO_EMAIL = (process.env.DEMO_EMAIL || 'pizza@demo.com').toLowerCase();
+const DEMO_RESET_HOURS = 12;
 const DEMO_BLOCKED = 'Na demonstração não dá para fazer isso. Cadastre seu restaurante grátis para usar tudo.';
 
 async function auth(req, res, next) {
@@ -166,6 +171,8 @@ function publicRestaurant(r) {
     pizza_pricing: r.pizza_pricing === 'avg' ? 'avg' : 'max',
     is_open: isOpenNow(hours, !!r.paused),
     status_text: nextOpeningText(hours, !!r.paused),
+    closes_in: minutesUntilClose(hours, !!r.paused),
+    late_night: opensLate(hours),
   };
 }
 const privateRestaurant = (r) => ({ ...publicRestaurant(r), email: r.email, demo: r.email === DEMO_EMAIL });
@@ -228,6 +235,13 @@ app.post('/api/auth/login', authLimit, async (req, res) => {
 });
 
 app.post('/api/auth/demo', authLimit, async (req, res) => {
+  // a cada 12h a demo volta ao original (cardápio, fotos e pedidos de exemplo)
+  const now = Date.now();
+  const due = await one(`INSERT INTO rate_limits (key, n, reset_at) VALUES ('demo-reset', 0, $1)
+    ON CONFLICT (key) DO UPDATE SET reset_at = $1 WHERE rate_limits.reset_at < $2 RETURNING key`, [now + DEMO_RESET_HOURS * 3600e3, now]);
+  if (due) {
+    try { await require('./seed').resetDemo(DEMO_EMAIL); } catch (e) { console.error('reset da demo falhou', e); }
+  }
   const r = await one('SELECT id FROM restaurants WHERE email = $1', [DEMO_EMAIL]);
   if (!r) return res.status(404).json({ error: 'A demonstração não está disponível no momento.' });
   await createSession(req, res, r.id);
@@ -608,8 +622,11 @@ app.post('/api/public/restaurants/:slug/orders', orderLimit, async (req, res) =>
   const rawItems = Array.isArray(b.items) ? b.items : [];
 
   if (!customerName) return res.status(400).json({ error: 'Informe seu nome.' });
-  if (customerPhone.replace(/\D/g, '').length < 8) return res.status(400).json({ error: 'Informe seu WhatsApp para contato.' });
-  if (deliveryMode === 'delivery' && !address) return res.status(400).json({ error: 'Informe o endereço de entrega.' });
+  const phoneDigits = customerPhone.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
+  if (phoneDigits.length < 10 || phoneDigits.length > 11) return res.status(400).json({ error: 'Informe um WhatsApp válido, com DDD.' });
+  if (deliveryMode === 'delivery' && (address.length < 10 || !/\d/.test(address))) {
+    return res.status(400).json({ error: 'Informe o endereço completo: rua, número e bairro.' });
+  }
   if (!rawItems.length) return res.status(400).json({ error: 'A sacola está vazia.' });
 
   let items;
@@ -625,6 +642,11 @@ app.post('/api/public/restaurants/:slug/orders', orderLimit, async (req, res) =>
     return res.status(400).json({ error: 'O pedido não atingiu o valor mínimo para entrega.' });
   }
   const deliveryFee = deliveryMode === 'delivery' ? (r.delivery_fee || 0) : 0;
+  if (paymentMethod === 'Dinheiro' && changeFor && !/sem/i.test(changeFor)) {
+    const c = toCents(changeFor);
+    if (Number.isNaN(c) || c === null) return res.status(400).json({ error: 'Troco inválido. Ex.: 100,00 ou "sem troco".' });
+    if (c < subtotal + deliveryFee) return res.status(400).json({ error: 'O troco precisa ser maior que o total do pedido.' });
+  }
 
   // número do pedido sem repetir, mesmo com dois pedidos ao mesmo tempo
   const { order_seq: code } = await one('UPDATE restaurants SET order_seq = order_seq + 1 WHERE id = $1 RETURNING order_seq', [r.id]);
@@ -642,7 +664,13 @@ app.get('/api/public/restaurants', async (req, res) => {
   const promoCount = await all(`SELECT restaurant_id, COUNT(*)::int AS n FROM products
     WHERE promo_price IS NOT NULL AND available = 1 GROUP BY restaurant_id`);
   const promos = Object.fromEntries(promoCount.map((x) => [x.restaurant_id, x.n]));
-  rows.forEach((r) => (r.promo_count = promos[r.id] || 0));
+  // nomes dos pratos, para a busca "quem tem coxinha aberto agora?"
+  const dishRows = await all(`SELECT restaurant_id, name FROM products WHERE available = 1
+    UNION ALL SELECT f.restaurant_id, 'Pizza ' || f.name FROM pizza_flavors f JOIN restaurants r ON r.id = f.restaurant_id
+    WHERE f.available = 1 AND r.pizza_enabled = 1`);
+  const dishes = {};
+  for (const d of dishRows) (dishes[d.restaurant_id] ||= []).push(d.name);
+  rows.forEach((r) => { r.promo_count = promos[r.id] || 0; r.dishes = (dishes[r.id] || []).slice(0, 80); });
   // abertos primeiro — essa é a ideia central da plataforma
   rows.sort((a, b) => (b.is_open - a.is_open) || (b.promo_count - a.promo_count) || a.name.localeCompare(b.name));
   res.setHeader('Cache-Control', 'no-store');

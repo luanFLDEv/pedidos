@@ -4,6 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Quem tá aberto | Restaurantes abertos agora</title>
+  <meta name="description" content="Veja quem está aberto agora perto de você: lanches, pizzas, restaurantes e mais. Quem está aberto aparece primeiro." />
+  <meta name="theme-color" content="#ea1d2c" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <meta property="og:site_name" content="Quem tá aberto" />
+  <meta property="og:title" content="Quem tá aberto | Restaurantes abertos agora" />
+  <meta property="og:description" content="Veja quem está aberto agora perto de você: lanches, pizzas, restaurantes e mais. Quem está aberto aparece primeiro." />
+  <meta property="og:image" content="https://vitrine-delivery.vercel.app/og.png" />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/css/base.css" />
@@ -26,6 +35,12 @@
     .r-card .meta { color: var(--muted); font-size: 13.5px; display: flex; gap: 6px 10px; flex-wrap: wrap; align-items: center; }
     .r-card .meta .free { color: var(--green); font-weight: 600; }
     .group-title { font-size: 18px; margin-top: 30px; }
+    .filters { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 0; }
+    .filter { border: 1px dashed #d6d6d6; background: #fff; border-radius: 20px; padding: 6px 12px; font-size: 13px; cursor: pointer; font-weight: 500; color: var(--text); }
+    .filter.active { border-style: solid; border-color: var(--text-strong); background: var(--text-strong); color: #fff; }
+    .dish-hit { font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+    .dish-hit b { color: var(--text-strong); font-weight: 600; }
+    .updated { font-size: 12px; color: var(--muted); margin-top: 10px; }
     .cta-band { margin: 50px 0 40px; background: var(--brand-soft); border-radius: 14px; padding: 28px; display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
     .cta-band h2 { font-size: 21px; }
     .cta-band p { margin: 4px 0 0; color: var(--text); }
@@ -42,14 +57,19 @@
   <main class="wrap">
     <section class="hero">
       <h1 id="greeting">Bateu a fome?</h1>
-      <p>Todos os restaurantes da região em um só lugar. Quem está aberto agora aparece primeiro.</p>
+      <p>Veja quem está aberto agora perto de você. Quem está aberto aparece primeiro.</p>
     </section>
 
     <div class="home-tools">
       <div class="menu-search">
-        <span data-icon="search"></span><input type="search" id="q" placeholder="Buscar restaurante ou categoria" />
+        <span data-icon="search"></span><input type="search" id="q" placeholder="Buscar prato, restaurante ou categoria" />
       </div>
       <div class="chips" id="chips"></div>
+    </div>
+    <div class="filters" id="filters">
+      <button class="filter" data-f="free">🛵 Entrega grátis</button>
+      <button class="filter" data-f="late">🌙 Aberto de madrugada</button>
+      <button class="filter" data-f="promo">🔥 Com promoção</button>
     </div>
 
     <div id="list"><div class="spinner"></div></div>
@@ -67,7 +87,14 @@
 
     let all = [];
     let cat = 'Todos';
-    const card = (r) => `
+    const filters = new Set();
+    const norm = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const statusPill = (r) => !r.is_open
+      ? `<span class="pill pill-closed"><span class="dot"></span>${esc(r.status_text)}</span>`
+      : r.closes_in != null && r.closes_in <= 30
+        ? `<span class="pill pill-warn"><span class="dot"></span>Fecha em ${r.closes_in} min</span>`
+        : `<span class="pill pill-open"><span class="dot"></span>${esc(r.status_text)}</span>`;
+    const card = (r, hits = []) => `
       <a class="r-card ${r.is_open ? '' : 'closed'}" href="/loja/${encodeURIComponent(r.slug)}">
         <div class="r-logo" ${r.logo ? `style="background-image:url('${esc(r.logo)}')"` : ''}>${r.logo ? '' : esc(r.name[0].toUpperCase())}</div>
         <div>
@@ -77,22 +104,49 @@
             ${r.delivery_fee ? `<span>${money(r.delivery_fee)}</span>` : '<span class="free">Grátis</span>'}
           </div>
           <div class="meta" style="margin-top:6px">
-            <span class="pill ${r.is_open ? 'pill-open' : 'pill-closed'}"><span class="dot"></span>${esc(r.is_open ? 'Aberto' : r.status_text)}</span>
+            ${statusPill(r)}
             ${r.promo_count ? `<span class="pill pill-promo">${r.promo_count} ${r.promo_count > 1 ? 'promoções' : 'promoção'}</span>` : ''}
           </div>
+          ${hits.length ? `<div class="dish-hit">Tem: <b>${hits.slice(0, 3).map(esc).join('</b>, <b>')}</b>${hits.length > 3 ? ` e mais ${hits.length - 3}` : ''}</div>` : ''}
         </div>
       </a>`;
 
     function render() {
-      const q = document.getElementById('q').value.trim().toLowerCase();
-      const items = all.filter((r) => (cat === 'Todos' || r.category === cat) && (!q || r.name.toLowerCase().includes(q) || r.category.toLowerCase().includes(q)));
+      const q = norm(document.getElementById('q').value.trim());
+      const hitsOf = {};
+      const items = all.filter((r) => {
+        if (cat !== 'Todos' && r.category !== cat) return false;
+        if (filters.has('free') && r.delivery_fee) return false;
+        if (filters.has('late') && !r.late_night) return false;
+        if (filters.has('promo') && !r.promo_count) return false;
+        if (!q) return true;
+        if (norm(r.name).includes(q) || norm(r.category).includes(q)) return true;
+        const hits = (r.dishes || []).filter((d) => norm(d).includes(q));
+        if (hits.length) { hitsOf[r.id] = hits; return true; }
+        return false;
+      });
+      const cardOf = (r) => card(r, hitsOf[r.id]);
       const open = items.filter((r) => r.is_open), closed = items.filter((r) => !r.is_open);
       const el = document.getElementById('list');
-      if (!items.length) { el.innerHTML = '<div class="empty">Nenhum restaurante encontrado.</div>'; return; }
+      if (!items.length) { el.innerHTML = '<div class="empty">Nenhum restaurante encontrado com esses filtros.</div>'; return; }
       el.innerHTML =
-        (open.length ? `<h2 class="group-title">Abertos agora (${open.length})</h2><div class="r-grid">${open.map(card).join('')}</div>` : '') +
-        (closed.length ? `<h2 class="group-title">Fechados no momento</h2><div class="r-grid">${closed.map(card).join('')}</div>` : '');
+        (open.length ? `<h2 class="group-title">🟢 Abertos agora (${open.length})</h2><div class="r-grid">${open.map(cardOf).join('')}</div>`
+          : '<h2 class="group-title">Nenhum aberto agora</h2><p class="muted">Veja abaixo quando cada um abre.</p>') +
+        (closed.length ? `<h2 class="group-title">Fechados no momento</h2><div class="r-grid">${closed.map(cardOf).join('')}</div>` : '') +
+        `<p class="updated">Atualizado às ${new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}. A lista se atualiza sozinha.</p>`;
     }
+
+    document.getElementById('filters').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-f]'); if (!b) return;
+      filters.has(b.dataset.f) ? filters.delete(b.dataset.f) : filters.add(b.dataset.f);
+      b.classList.toggle('active', filters.has(b.dataset.f));
+      render();
+    });
+    // a cada minuto atualiza quem abriu ou fechou, sem recarregar
+    setInterval(() => {
+      if (document.hidden) return;
+      api('/api/public/restaurants').then((rows) => { all = rows; render(); }).catch(() => {});
+    }, 60000);
 
     api('/api/public/restaurants').then((rows) => {
       all = rows;

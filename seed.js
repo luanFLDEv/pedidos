@@ -383,10 +383,71 @@ async function seedPizza(rid, pizza, img, ins) {
   }
 }
 
-module.exports = { seedDemo };
+// Pedidos de exemplo para o restaurante demo (preços tirados do próprio cardápio)
+const DEMO_ORDERS = [
+  { min: 2, status: 'new', name: 'Mariana Souza', phone: '(71) 99812-4410', mode: 'delivery', address: 'Rua das Acácias, 88, ap 302 - Pituba', pay: 'Pix',
+    items: [{ pizza: ['familia', ['Calabresa', 'Quatro Queijos']], qty: 1 }, { product: 'Coca-Cola 2L', qty: 1 }] },
+  { min: 6, status: 'new', name: 'Carlos Henrique', phone: '(71) 98765-2201', mode: 'pickup', pay: 'Dinheiro', change: '100,00',
+    items: [{ pizza: ['grande', ['Margherita']], qty: 1, note: 'Bem assada, por favor' }] },
+  { min: 14, status: 'preparing', name: 'Juliana Alves', phone: '(71) 99654-1290', mode: 'delivery', address: 'Av. Sete de Setembro, 1500 - Vitória', pay: 'Cartão',
+    items: [{ pizza: ['media', ['Pepperoni Especial', 'Suprema da Casa']], qty: 2 }] },
+  { min: 27, status: 'dispatched', name: 'Rafael Lima', phone: '(71) 98111-7788', mode: 'delivery', address: 'Rua Chile, 22 - Centro', pay: 'Pix',
+    items: [{ product: 'Pizza Pepperoni Especial', qty: 1 }, { product: 'Coca-Cola 2L', qty: 1 }] },
+  { min: 75, status: 'done', name: 'Patrícia Gomes', phone: '(71) 99332-5566', mode: 'pickup', pay: 'Pix',
+    items: [{ pizza: ['broto', ['Rúcula com Tomate Seco']], qty: 2 }] },
+  { min: 110, status: 'done', name: 'Bruno Carvalho', phone: '(71) 98444-0099', mode: 'delivery', address: 'Rua do Canal, 310 - Rio Vermelho', pay: 'Cartão',
+    items: [{ pizza: ['familia', ['Margherita', 'Calabresa', 'Quatro Queijos', 'Suprema da Casa']], qty: 1 }] },
+  { min: 140, status: 'canceled', name: 'Lucas Prado', phone: '(71) 99000-1122', mode: 'delivery', address: 'Rua A, 10 - Barra', pay: 'Dinheiro',
+    items: [{ product: 'Pizza Suprema da Casa', qty: 1 }] },
+];
+const FRAC = { 2: '½', 3: '⅓', 4: '¼' };
+
+async function seedDemoOrders(email) {
+  const r = await one('SELECT * FROM restaurants WHERE email = $1', [email]);
+  if (!r || email !== 'pizza@demo.com') return;
+  const sizes = await all('SELECT * FROM pizza_sizes WHERE restaurant_id = $1', [r.id]);
+  const flavors = await all('SELECT * FROM pizza_flavors WHERE restaurant_id = $1', [r.id]);
+  const products = await all('SELECT * FROM products WHERE restaurant_id = $1', [r.id]);
+  const sizeKey = { broto: 'Broto', media: 'Média', grande: 'Grande', familia: 'Família' };
+  let code = 1000;
+  for (const o of [...DEMO_ORDERS].reverse()) {
+    const items = o.items.map((it) => {
+      if (it.product) {
+        const p = products.find((x) => x.name === it.product);
+        return { key: `prod-${p.id}`, name: p.name, details: '', note: it.note || '', qty: it.qty, unitPrice: p.promo_price || p.price };
+      }
+      const [sk, names] = it.pizza;
+      const size = sizes.find((x) => x.name === sizeKey[sk]);
+      const fl = names.map((n) => flavors.find((f) => f.name === n));
+      const prices = fl.map((f) => JSON.parse(f.prices)[size.id] || 0);
+      const unit = r.pizza_pricing === 'avg' ? Math.round(prices.reduce((a, b) => a + b, 0) / prices.length) : Math.max(...prices);
+      const frac = FRAC[fl.length] || '';
+      return { key: `pizza-${size.id}-${fl.map((f) => f.id).sort((a, b) => a - b).join('-')}`, name: `Pizza ${size.name} (${size.slices} fatias)`,
+        details: fl.map((f) => `${frac ? frac + ' ' : ''}${f.name}`).join(' + '), note: it.note || '', qty: it.qty, unitPrice: unit };
+    });
+    const subtotal = items.reduce((s, it) => s + it.unitPrice * it.qty, 0);
+    const fee = o.mode === 'delivery' ? r.delivery_fee : 0;
+    await all(`INSERT INTO orders (restaurant_id, code, customer_name, customer_phone, delivery_mode, address, payment_method, change_for, note, items, subtotal, delivery_fee, total, status, created_at, updated_at)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'',$9,$10,$11,$12,$13, now() - ($14 || ' minutes')::interval, now() - ($14 || ' minutes')::interval)`,
+      [r.id, ++code, o.name, o.phone, o.mode, o.address || '', o.pay, o.change || '', JSON.stringify(items), subtotal, fee, subtotal + fee, o.status, String(o.min)]);
+  }
+  await all('UPDATE restaurants SET order_seq = $1 WHERE id = $2', [code, r.id]);
+}
+
+// Volta a demo ao original: apaga pedidos das lojas de exemplo, recria a loja demo e os pedidos dela
+async function resetDemo(email = 'pizza@demo.com') {
+  const emails = STORES.map((s) => s.email);
+  await all('DELETE FROM orders WHERE restaurant_id IN (SELECT id FROM restaurants WHERE email = ANY($1::text[]))', [emails]);
+  await all('UPDATE restaurants SET order_seq = 1000 WHERE email = ANY($1::text[])', [emails]);
+  await all('DELETE FROM restaurants WHERE email = $1', [email]);
+  await seedDemo({ log: () => {} });
+  await seedDemoOrders(email);
+}
+
+module.exports = { seedDemo, resetDemo, seedDemoOrders };
 
 if (require.main === module) {
-  seedDemo().then(() => process.exit(0)).catch((err) => {
+  seedDemo().then(() => seedDemoOrders('pizza@demo.com')).then(() => process.exit(0)).catch((err) => {
     console.error(err);
     process.exit(1);
   });

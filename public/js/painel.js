@@ -407,8 +407,134 @@ $('#pm-delete').addEventListener('click', async () => {
 
 // ---------------------------------------------------------------- perfil
 const prof = $('#profile-form');
+// ---------------------------------------------------------------- divulgar: link, QR Code e story "Aberto agora"
+const storeUrl = () => `${location.origin}/loja/${encodeURIComponent(state.me.slug)}`;
+let qrLib = null;
+function loadQrLib() {
+  if (qrLib) return qrLib;
+  qrLib = new Promise((ok, fail) => {
+    const sc = document.createElement('script');
+    sc.src = 'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js';
+    sc.onload = () => ok(window.qrcode);
+    sc.onerror = fail;
+    document.head.appendChild(sc);
+  });
+  return qrLib;
+}
+async function drawQr(ctx, text, x, y, size) {
+  const qrcode = await loadQrLib();
+  const qr = qrcode(0, 'M');
+  qr.addData(text);
+  qr.make();
+  const n = qr.getModuleCount();
+  const cell = size / (n + 8);
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(x, y, size, size);
+  ctx.fillStyle = '#111';
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+    if (qr.isDark(r, c)) ctx.fillRect(x + (c + 4) * cell, y + (r + 4) * cell, Math.ceil(cell), Math.ceil(cell));
+  }
+}
+function loadImg(src) {
+  return new Promise((ok) => {
+    if (!src) return ok(null);
+    const im = new Image();
+    im.crossOrigin = 'anonymous';
+    im.onload = () => ok(im);
+    im.onerror = () => ok(null);
+    im.src = src;
+  });
+}
+function wrapText(ctx, text, x, y, maxW, lineH, maxLines = 2) {
+  const words = String(text).split(' ');
+  let line = '', lines = 0;
+  for (const w of words) {
+    const t = line ? `${line} ${w}` : w;
+    if (ctx.measureText(t).width > maxW && line) {
+      ctx.fillText(line, x, y); y += lineH; line = w;
+      if (++lines >= maxLines - 1) { line = words.slice(words.indexOf(w)).join(' '); break; }
+    } else line = t;
+  }
+  while (ctx.measureText(line).width > maxW && line.length > 3) line = line.slice(0, -2);
+  ctx.fillText(line, x, y);
+  return y;
+}
+async function renderStory() {
+  const me = state.me;
+  const cv = document.getElementById('story-canvas');
+  const ctx = cv.getContext('2d');
+  const W = 1080, H = 1920;
+  const brand = getComputedStyle(document.documentElement).getPropertyValue('--brand').trim() || '#ea1d2c';
+  ctx.fillStyle = brand; ctx.fillRect(0, 0, W, H);
+  const banner = await loadImg(me.banner);
+  if (banner) {
+    const h = 760, r = Math.max(W / banner.width, h / banner.height);
+    ctx.drawImage(banner, (W - banner.width * r) / 2, (h - banner.height * r) / 2, banner.width * r, banner.height * r);
+    const g = ctx.createLinearGradient(0, 300, 0, 780); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, brand);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, 780);
+  }
+  // logo
+  const logo = await loadImg(me.logo);
+  ctx.save(); ctx.beginPath(); ctx.arc(W / 2, 760, 130, 0, Math.PI * 2); ctx.fillStyle = '#fff'; ctx.fill(); ctx.clip();
+  if (logo) { const r = Math.max(260 / logo.width, 260 / logo.height); ctx.drawImage(logo, W / 2 - logo.width * r / 2, 760 - logo.height * r / 2, logo.width * r, logo.height * r); }
+  else { ctx.fillStyle = brand; ctx.font = '800 130px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(me.name.charAt(0).toUpperCase(), W / 2, 768); }
+  ctx.restore();
+  ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#fff';
+  ctx.font = '800 76px Inter, sans-serif';
+  const yEnd = wrapText(ctx, me.name, W / 2, 1000, 940, 86);
+  // selo
+  const until = me.is_open && me.status_text.startsWith('Aberto até') ? me.status_text.replace('Aberto', 'abertos') : 'aberto hoje';
+  ctx.font = '800 64px Inter, sans-serif';
+  const label = '🟢 ABERTO AGORA';
+  const bw = ctx.measureText(label).width + 90;
+  ctx.fillStyle = '#fff'; roundRect(ctx, W / 2 - bw / 2, yEnd + 60, bw, 120, 60); ctx.fill();
+  ctx.fillStyle = '#0f7a40'; ctx.fillText(label, W / 2, yEnd + 143);
+  ctx.fillStyle = '#fff'; ctx.font = '600 46px Inter, sans-serif';
+  ctx.fillText(me.is_open ? `Estamos ${until}. Peça já!` : 'Confira nosso horário e cardápio', W / 2, yEnd + 260);
+  // QR + link
+  const qrSize = 380, qy = H - 640;
+  ctx.fillStyle = '#fff'; roundRect(ctx, W / 2 - qrSize / 2 - 20, qy - 20, qrSize + 40, qrSize + 40, 28); ctx.fill();
+  try { await drawQr(ctx, storeUrl(), W / 2 - qrSize / 2, qy, qrSize); } catch {}
+  ctx.fillStyle = '#fff'; ctx.font = '600 40px Inter, sans-serif';
+  ctx.fillText(storeUrl().replace(/^https?:\/\//, ''), W / 2, qy + qrSize + 100);
+  ctx.font = '700 38px Inter, sans-serif'; ctx.globalAlpha = .85;
+  ctx.fillText(`${BRAND.name}`, W / 2, H - 70); ctx.globalAlpha = 1;
+}
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath();
+}
+function downloadCanvas(cv, name) {
+  try {
+    const a = document.createElement('a');
+    a.download = name; a.href = cv.toDataURL('image/png'); a.click();
+  } catch { toast('Não consegui gerar a imagem. Tente trocar o banner e de novo.', 'error'); }
+}
+function fillShare() {
+  const url = storeUrl();
+  $('#share-url').value = url;
+  $('#share-open').href = url;
+  $('#share-wa').href = `https://wa.me/?text=${encodeURIComponent(`Estamos abertos! Veja o cardápio e peça: ${url}`)}`;
+  renderStory();
+}
+$('#share-copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('#share-url').value); toast('Link copiado!'); }
+  catch { $('#share-url').select(); document.execCommand('copy'); toast('Link copiado!'); }
+});
+$('#qr-download').addEventListener('click', async () => {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 1000;
+  const ctx = cv.getContext('2d');
+  try { await drawQr(ctx, storeUrl(), 0, 0, 1000); downloadCanvas(cv, `qrcode-${state.me.slug}.png`); }
+  catch { toast('Não consegui carregar o gerador de QR Code. Verifique a internet.', 'error'); }
+});
+$('#story-download').addEventListener('click', async () => {
+  await renderStory();
+  downloadCanvas(document.getElementById('story-canvas'), `aberto-agora-${state.me.slug}.png`);
+});
+
 function fillProfile() {
   const me = state.me;
+  fillShare();
   prof.name.value = me.name;
   prof.category.value = me.category || 'Lanches';
   prof.description.value = me.description || '';
