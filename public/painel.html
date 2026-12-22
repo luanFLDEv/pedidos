@@ -202,12 +202,12 @@
       <section class="tab hidden" id="tab-pizzas">
         <div class="panel">
           <div class="panel-head">
-            <h2>Montador de pizzas (multi-sabores)</h2>
-            <p class="muted">Permita que o cliente escolha o tamanho da pizza e monte com 1 ou mais sabores.</p>
+            <h2>Pizzas por tamanho</h2>
+            <p class="muted">O cliente escolhe o tamanho, depois os sabores, a borda e os adicionais. Não precisa repetir as pizzas no Cardápio.</p>
           </div>
           <label class="check-line">
             <span class="switch"><input type="checkbox" id="pizza-enabled" /><span class="slider"></span></span>
-            <div><strong>Ativar montador de pizzas na loja</strong><small>Exibe a seção "Monte sua pizza" no topo da sua loja pública.</small></div>
+            <div><strong>Vender pizzas na loja</strong><small>Mostra os tamanhos de pizza no topo da sua loja.</small></div>
           </label>
           <p class="muted" style="margin:12px 0 0">Com mais de 1 sabor, vale o preço do sabor mais caro.</p>
         </div>
@@ -222,7 +222,7 @@
 
         <div class="panel">
           <div class="panel-head row-between">
-            <div><h2>Sabores</h2><p class="muted">Cadastre os sabores com foto e o preço em cada tamanho.</p></div>
+            <div><h2>Sabores</h2><p class="muted">Cadastre os sabores com foto e o preço em cada tamanho. Para fazer promoção, edite o sabor e preencha o preço promocional.</p></div>
             <button class="btn btn-sm" id="new-flavor"><span data-icon="plus" class="ic-sm"></span>Novo sabor</button>
           </div>
           <div id="flavors-list"></div>
@@ -230,7 +230,7 @@
 
         <div class="panel">
           <div class="panel-head row-between">
-            <div><h2>Bordas e adicionais</h2><p class="muted">Opções que o cliente pode somar a qualquer pizza (ex.: borda de catupiry, bacon extra).</p></div>
+            <div><h2>Bordas e adicionais</h2><p class="muted">Borda: o cliente escolhe uma por pizza. Adicional: pode somar quantos quiser (ex.: bacon extra).</p></div>
             <button class="btn btn-sm" id="new-extra" type="button"><span data-icon="plus" class="ic-sm"></span>Adicionar</button>
           </div>
           <div id="extras-list"></div>
@@ -323,7 +323,7 @@
     <form class="modal" id="size-form" style="max-width:460px">
       <div class="modal-head"><h3 id="sm-title">Novo tamanho</h3><button type="button" class="icon-btn" data-close="size-modal" data-icon="close"></button></div>
       <div class="modal-body">
-        <div class="field"><label>Nome do tamanho *</label><input type="text" name="name" required maxlength="60" placeholder="Ex.: Grande, Média, Broto" /></div>
+        <div class="field"><label>Nome do tamanho *</label><input type="text" name="name" required maxlength="60" placeholder="Ex.: Pequena, Média, Grande" /></div>
         <div class="row">
           <div class="field"><label>Fatias</label><input type="number" name="slices" min="1" max="32" value="8" required /></div>
           <div class="field"><label>Máximo de sabores *</label><input type="number" name="max_flavors" min="1" max="6" value="2" required /></div>

@@ -132,20 +132,27 @@ body { background: #fff; }
 .bag-bar-left { display: inline-flex; align-items: center; gap: 8px; }
 .bag-bar-left svg { width: 18px; height: 18px; }
 
-/* seção Monte sua pizza */
-.pizza-sizes-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
-.pz-size-card {
-  display: flex; align-items: center; gap: 14px; padding: 16px; border: 1px solid var(--line); border-radius: 10px;
-  background: #fff; cursor: pointer; transition: border-color .15s, box-shadow .15s, transform .1s;
-}
-.pz-size-card:hover { border-color: var(--brand); box-shadow: var(--shadow); transform: translateY(-1px); }
-.pz-icon { width: 48px; height: 48px; border-radius: 50%; background: var(--brand-soft); color: var(--brand); display: grid; place-items: center; flex-shrink: 0; }
-.pz-icon svg { width: 24px; height: 24px; }
-.pz-size-card h3 { font-size: 16px; margin-bottom: 3px; }
-.pz-size-card p { margin: 0; font-size: 13px; color: var(--muted); }
-.pz-size-card .pz-from { margin-top: 6px; font-size: 13.5px; font-weight: 600; color: var(--green); }
+/* pizzas por tamanho */
+.pizza-sizes-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+.pz-size-card { font: inherit; color: var(--text); text-align: center; background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 18px 12px; cursor: pointer; display: flex; flex-direction: column; align-items: center; transition: border-color .15s, box-shadow .15s; }
+.pz-size-card:hover, .pz-size-card:focus-visible { border-color: var(--brand); box-shadow: var(--shadow); }
+.pz-art { height: 108px; width: 108px; display: grid; place-items: center; margin-bottom: 10px; }
+.pz-art svg { display: block; width: 100%; }
+.pz-size-card strong { font-size: 18px; color: var(--text-strong); }
+.pz-info { font-size: 13.5px; color: var(--muted); line-height: 1.45; margin-top: 4px; }
+.pz-from { font-size: 13px; color: var(--muted); margin-top: 10px; }
+.pz-from b { display: block; font-size: 17px; color: var(--text-strong); }
+@media (max-width: 860px) { .pizza-sizes-grid { grid-template-columns: repeat(2, 1fr); gap: 12px; } .pz-art { width: 88px; height: 88px; } }
+.pz-promo-sizes { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; margin-top: 8px; }
+.pz-promo-sizes s, .pz-f-price s { color: var(--muted); font-size: 12.5px; font-weight: 400; }
+.pz-step { font-size: 16px; color: var(--text-strong); display: flex; align-items: center; gap: 8px; margin: 22px 0 10px; }
+.pz-step:first-child, .pz-counter .pz-step { margin: 0; }
+.pz-step:first-child { margin-bottom: 10px; }
+.pz-counter .pz-step { flex: 1; margin: 0; }
+.pz-step b { width: 24px; height: 24px; border-radius: 50%; background: var(--brand); color: #fff; font-size: 13px; display: grid; place-items: center; }
+.pz-step small { font-weight: 400; color: var(--muted); }
+.pz-rule { margin: 8px 0 0; font-size: 13.5px; color: var(--muted); }
 
-/* modal montador de pizza */
 .pizza-modal { max-width: 680px; }
 .pz-size-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
 .pz-tab {
@@ -239,3 +246,4 @@ body { background: #fff; }
 /* rodada 3: WhatsApp como próximo passo do pedido */
 .btn-wa { background: #128c4a; color: #fff; padding: 14px; font-size: 16px; margin-top: 16px; }
 .btn-wa:hover { background: #0e743d; }
+@media (max-width: 560px) { #pizzas h2 small { display: block; margin: 4px 0 0; } #pizzas h2 { display: block; } }

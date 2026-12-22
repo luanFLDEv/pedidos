@@ -29,10 +29,10 @@ O diferencial de quem vende mais ali dentro é simples e visual:
 
 ### B. Página Pública da Loja (`/loja/:slug`) — estilo iFood
 - **Cabeçalho da loja:** banner de fundo, logo circular, selo `Aberto agora` / `Fechado`, tempo de entrega, taxa, pedido mínimo, descrição e modal **"Ver mais"** (endereço, telefone e tabela de horários da semana).
-- **Navegação de categorias fixa no topo** (`Destaques`, `Monte sua pizza 🍕`, `Promoções 🔥`, categorias do cardápio) que acompanha a rolagem da página e permite **arrastar para o lado** (toque no mobile e clique+arraste ou rodinha do mouse no PC), além de busca interna no cardápio.
+- **Navegação de categorias fixa no topo** (`Destaques`, `Pizzas 🍕`, `Promoções 🔥`, categorias do cardápio) que acompanha a rolagem da página e permite **arrastar para o lado** (toque no mobile e clique+arraste ou rodinha do mouse no PC), além de busca interna no cardápio.
 - **Destaques:** grade fixa com **no máximo 4 itens** — no mobile aparece em bloco **2×2** (sem carrossel lateral); no desktop em 4 colunas.
 - **Promoções 🔥:** seção automática com todos os itens em oferta, preço riscado e selo de `%` de desconto.
-- **Montador de Pizzas Multi-Sabores:** quando ativado pela pizzaria, o cliente escolhe o tamanho (ex.: `Broto`, `Média`, `Grande`, `Família`), vê quantas fatias e quantos sabores cada tamanho permite, combina os sabores com fração automática (`½`, `⅓`, `¼`) e o preço é calculado em tempo real (pelo sabor de maior valor ou pela média, conforme configuração da loja).
+- **Montador de Pizzas Multi-Sabores:** quando ativado pela pizzaria, o cliente escolhe o tamanho (ex.: `Pequena`, `Média`, `Grande`, `Família`), vê quantas fatias e quantos sabores cada tamanho permite, combina os sabores com fração automática (`½`, `⅓`, `¼`) e o preço é calculado em tempo real (pelo sabor de maior valor; cada sabor pode ter preço promocional por tamanho; uma borda por pizza e adicionais livres).
 - **Sacola (`Sua sacola`):**
   - Persiste em `localStorage`.
   - **Regra de 1 estabelecimento por vez:** se o cliente tentar adicionar item de outra loja, aparece um modal perguntando se quer limpar a sacola anterior ou manter.

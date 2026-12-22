@@ -290,39 +290,24 @@ const STORES = [
         { name: 'Borda de cheddar', price: 900 },
         { name: 'Borda de chocolate', price: 1100 },
         { name: 'Bacon extra', price: 600 },
+        { name: 'Catupiry extra', price: 700 },
       ],
       sizes: [
-        { key: 'broto', name: 'Broto', slices: 4, max_flavors: 1 },
+        { key: 'broto', name: 'Pequena', slices: 4, max_flavors: 1 },
         { key: 'media', name: 'Média', slices: 6, max_flavors: 2 },
         { key: 'grande', name: 'Grande', slices: 8, max_flavors: 2 },
         { key: 'familia', name: 'Família', slices: 12, max_flavors: 4 },
       ],
       flavors: [
-        { name: 'Margherita', category: 'Tradicionais', desc: 'Molho de tomate italiano, mussarela fresca, manjericão e azeite.', img: 'pizza_marg', prices: { broto: 3290, media: 4490, grande: 5490, familia: 6890 } },
+        { name: 'Margherita', category: 'Tradicionais', desc: 'Molho de tomate italiano, mussarela fresca, manjericão e azeite.', img: 'pizza_marg', prices: { broto: 3290, media: 4490, grande: 5490, familia: 6890 }, promo: { grande: 4690 } },
         { name: 'Calabresa', category: 'Tradicionais', desc: 'Calabresa fatiada, cebola roxa, azeitonas pretas e orégano.', img: 'pizza_calabresa', prices: { broto: 3190, media: 4290, grande: 5290, familia: 6690 } },
-        { name: 'Quatro Queijos', category: 'Tradicionais', desc: 'Mussarela, provolone, parmesão e gorgonzola.', img: 'pizza_quatro', prices: { broto: 3590, media: 4890, grande: 5990, familia: 7490 } },
+        { name: 'Quatro Queijos', category: 'Tradicionais', desc: 'Mussarela, provolone, parmesão e gorgonzola.', img: 'pizza_quatro', prices: { broto: 3590, media: 4890, grande: 5990, familia: 7490 }, promo: { grande: 5190, familia: 6490 } },
         { name: 'Pepperoni Especial', category: 'Especiais', desc: 'Pepperoni artesanal crocante com borda recheada de catupiry.', img: 'pizza_pep', prices: { broto: 3890, media: 5290, grande: 6490, familia: 7990 } },
         { name: 'Suprema da Casa', category: 'Especiais', desc: 'Linguiça italiana, cogumelos frescos, azeitonas e mussarela.', img: 'pizza_suprema', prices: { broto: 3990, media: 5490, grande: 6690, familia: 8290 } },
         { name: 'Rúcula com Tomate Seco', category: 'Especiais', desc: 'Mussarela de búfala, tomate seco e rúcula fresca.', img: 'pizza_rucula', prices: { broto: 3790, media: 5090, grande: 6190, familia: 7690 } },
       ],
     },
     categories: [
-      {
-        name: 'Pizzas Tradicionais',
-        items: [
-          { name: 'Pizza Margherita', desc: 'Molho de tomate italiano, mussarela fresca, manjericão e azeite.', price: 5490, promo: 4690, featured: 1, serves: 3, img: 'pizza_marg' },
-          { name: 'Pizza Calabresa', desc: 'Calabresa fatiada, cebola roxa, azeitonas pretas e orégano.', price: 5290, promo: null, featured: 1, serves: 3, img: 'pizza_calabresa' },
-          { name: 'Pizza Quatro Queijos', desc: 'Mussarela, provolone, parmesão e gorgonzola.', price: 5990, promo: 5190, featured: 0, serves: 3, img: 'pizza_quatro' },
-        ],
-      },
-      {
-        name: 'Pizzas Especiais',
-        items: [
-          { name: 'Pizza Pepperoni Especial', desc: 'Pepperoni artesanal crocante com borda recheada de catupiry.', price: 6490, promo: null, featured: 1, serves: 3, img: 'pizza_pep' },
-          { name: 'Pizza Suprema da Casa', desc: 'Linguiça italiana, cogumelos frescos, azeitonas e mussarela.', price: 6690, promo: 5790, featured: 0, serves: 3, img: 'pizza_suprema' },
-          { name: 'Pizza Rúcula com Tomate Seco', desc: 'Mussarela de búfala, tomate seco e rúcula fresca.', price: 6190, promo: null, featured: 0, serves: 3, img: 'pizza_rucula' },
-        ],
-      },
       {
         name: 'Bebidas',
         items: [
@@ -383,9 +368,10 @@ async function seedPizza(rid, pizza, img, ins) {
   for (const [idx, fl] of pizza.flavors.entries()) {
     const pricesById = {};
     for (const [k, v] of Object.entries(fl.prices)) if (sizeIds[k]) pricesById[sizeIds[k]] = v;
+    const promoById = Object.fromEntries(Object.entries(fl.promo || {}).map(([k, v]) => [sizeIds[k], v]));
     await ins('pizza_flavors', {
       restaurant_id: rid, name: fl.name, description: fl.desc, category: fl.category, image: img(fl.img),
-      prices: JSON.stringify(pricesById), position: idx,
+      prices: JSON.stringify(pricesById), promo_prices: JSON.stringify(promoById), position: idx,
     });
   }
 }
@@ -399,13 +385,13 @@ const DEMO_ORDERS = [
   { min: 14, status: 'preparing', name: 'Juliana Alves', phone: '(71) 90000-0000', mode: 'delivery', address: 'Av. Sete de Setembro, 1500 - Vitória', pay: 'Cartão',
     items: [{ pizza: ['media', ['Pepperoni Especial', 'Suprema da Casa']], qty: 2 }] },
   { min: 27, status: 'dispatched', name: 'Rafael Lima', phone: '(71) 90000-0000', mode: 'delivery', address: 'Rua Chile, 22 - Centro', pay: 'Pix',
-    items: [{ product: 'Pizza Pepperoni Especial', qty: 1 }, { product: 'Coca-Cola 2L', qty: 1 }] },
+    items: [{ pizza: ['grande', ['Pepperoni Especial']], qty: 1 }, { product: 'Coca-Cola 2L', qty: 1 }] },
   { min: 75, status: 'done', name: 'Patrícia Gomes', phone: '(71) 90000-0000', mode: 'pickup', pay: 'Pix',
     items: [{ pizza: ['broto', ['Rúcula com Tomate Seco']], qty: 2 }] },
   { min: 110, status: 'done', name: 'Bruno Carvalho', phone: '(71) 90000-0000', mode: 'delivery', address: 'Rua do Canal, 310 - Rio Vermelho', pay: 'Cartão',
     items: [{ pizza: ['familia', ['Margherita', 'Calabresa', 'Quatro Queijos', 'Suprema da Casa']], qty: 1 }] },
   { min: 140, status: 'canceled', name: 'Lucas Prado', phone: '(71) 90000-0000', mode: 'delivery', address: 'Rua A, 10 - Barra', pay: 'Dinheiro',
-    items: [{ product: 'Pizza Suprema da Casa', qty: 1 }] },
+    items: [{ pizza: ['grande', ['Suprema da Casa']], qty: 1 }] },
 ];
 const FRAC = { 2: '½', 3: '⅓', 4: '¼' };
 
@@ -415,7 +401,7 @@ async function seedDemoOrders(email) {
   const sizes = await all('SELECT * FROM pizza_sizes WHERE restaurant_id = $1', [r.id]);
   const flavors = await all('SELECT * FROM pizza_flavors WHERE restaurant_id = $1', [r.id]);
   const products = await all('SELECT * FROM products WHERE restaurant_id = $1', [r.id]);
-  const sizeKey = { broto: 'Broto', media: 'Média', grande: 'Grande', familia: 'Família' };
+  const sizeKey = { broto: 'Pequena', media: 'Média', grande: 'Grande', familia: 'Família' };
   let code = 1000;
   for (const o of [...DEMO_ORDERS].reverse()) {
     const items = o.items.map((it) => {
@@ -426,7 +412,7 @@ async function seedDemoOrders(email) {
       const [sk, names] = it.pizza;
       const size = sizes.find((x) => x.name === sizeKey[sk]);
       const fl = names.map((n) => flavors.find((f) => f.name === n));
-      const prices = fl.map((f) => JSON.parse(f.prices)[size.id] || 0);
+      const prices = fl.map((f) => JSON.parse(f.promo_prices || '{}')[size.id] || JSON.parse(f.prices)[size.id] || 0);
       const unit = Math.max(...prices);
       const frac = FRAC[fl.length] || '';
       return { key: `pizza-${size.id}-${fl.map((f) => f.id).sort((a, b) => a - b).join('-')}`, name: `Pizza ${size.name} (${size.slices} fatias)`,

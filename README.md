@@ -77,6 +77,10 @@ Na demo ficam travados: trocar senha, enviar fotos, excluir itens e mudar o link
 - **Painel:** botão para responder o cliente em cada etapa, desfazer, aviso de internet caída, som que repete até responder, histórico com detalhes, impressão e reabertura.
 - **Lojas de exemplo:** não aceitam mais login por senha.
 
+## Novidades da rodada 4
+- **Pizza por tamanho:** a loja mostra Pequena, Média, Grande e Família; dentro de cada uma o cliente escolhe sabores, uma borda e os adicionais.
+- **Promoção por sabor:** preço promocional por tamanho em cada sabor. Aparece em Promoções e já abre com o sabor marcado. Com mais de um sabor, vale o preço (já com promoção) do mais caro.
+
 ## Publicar na Vercel
 
 O app roda na Vercel como **site estático (`public/`) + uma função (`api/index.js`)** que responde todas as rotas `/api/*`.

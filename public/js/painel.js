@@ -673,9 +673,10 @@ $('#password-form').addEventListener('submit', async (e) => {
 // ---------------------------------------------------------------- bordas e adicionais da pizza
 let extrasDraft = null;
 function renderExtras() {
-  if (!extrasDraft) extrasDraft = (state.me.pizza_extras || []).map((x) => ({ name: x.name, price: centsToInput(x.price) }));
+  if (!extrasDraft) extrasDraft = (state.me.pizza_extras || []).map((x) => ({ name: x.name, price: centsToInput(x.price), type: x.type }));
   $('#extras-list').innerHTML = extrasDraft.length ? extrasDraft.map((x, i) => `
     <div class="extra-row" data-xi="${i}">
+      <select class="x-type" aria-label="Tipo"><option value="borda" ${x.type === 'borda' ? 'selected' : ''}>Borda</option><option value="adicional" ${x.type === 'borda' ? '' : 'selected'}>Adicional</option></select>
       <input type="text" class="x-name" maxlength="60" value="${esc(x.name)}" placeholder="Ex.: Borda de catupiry" />
       <div class="input-prefix"><span>+ R$</span><input type="text" inputmode="numeric" class="money x-price" value="${esc(x.price)}" placeholder="0,00" /></div>
       <button class="icon-btn" type="button" data-xdel title="Remover">${ICONS.trash}</button>
@@ -683,9 +684,9 @@ function renderExtras() {
   $$('.x-price').forEach(moneyMask);
 }
 function readExtras() {
-  extrasDraft = $$('.extra-row').map((row) => ({ name: $('.x-name', row).value, price: $('.x-price', row).value }));
+  extrasDraft = $$('.extra-row').map((row) => ({ name: $('.x-name', row).value, price: $('.x-price', row).value, type: $('.x-type', row).value }));
 }
-$('#new-extra').addEventListener('click', () => { readExtras(); extrasDraft.push({ name: '', price: '' }); renderExtras(); $$('.x-name').at(-1)?.focus(); });
+$('#new-extra').addEventListener('click', () => { readExtras(); extrasDraft.push({ name: '', price: '', type: 'borda' }); renderExtras(); $$('.x-name').at(-1)?.focus(); });
 $('#extras-list').addEventListener('click', (e) => {
   if (!e.target.closest('[data-xdel]')) return;
   readExtras();
@@ -709,7 +710,8 @@ function renderPizzas() {
 
   const sl = $('#sizes-list');
   if (!state.pizzaSizes.length) {
-    sl.innerHTML = '<p class="muted" style="margin:0">Nenhum tamanho cadastrado. Crie o primeiro (ex.: Grande, 8 fatias, até 2 sabores).</p>';
+    sl.innerHTML = `<p class="muted" style="margin:0 0 10px">Nenhum tamanho cadastrado.</p>
+      <button type="button" class="btn btn-sm btn-outline" data-sact="defaults">Criar Pequena, Média, Grande e Família</button>`;
   } else {
     sl.innerHTML = state.pizzaSizes.map((s) => `
       <div class="size-row" data-sid="${s.id}">
@@ -729,13 +731,13 @@ function renderPizzas() {
     fl.innerHTML = state.pizzaFlavors.map((f) => {
       const priceTags = state.pizzaSizes
         .filter((s) => f.prices?.[s.id])
-        .map((s) => `${esc(s.name)}: <b>${money(f.prices[s.id])}</b>`)
+        .map((s) => `${esc(s.name)}: ${f.promo_prices?.[s.id] ? `<s>${money(f.prices[s.id])}</s> <b class="price-promo">${money(f.promo_prices[s.id])}</b>` : `<b>${money(f.prices[s.id])}</b>`}`)
         .join(' • ');
       return `
         <div class="prod-row ${f.available ? '' : 'off'}" data-fid="${f.id}">
           <div class="prod-thumb" data-fact="edit" style="${f.image ? `background-image:url('${esc(f.image)}')` : ''}">${f.image ? '' : ICONS.image}</div>
           <div class="prod-info" data-fact="edit">
-            <h4>${esc(f.name)} <span class="pill pill-closed">${esc(f.category || 'Tradicionais')}</span>${f.available ? '' : '<span class="pill pill-off">Pausado</span>'}</h4>
+            <h4>${esc(f.name)} <span class="pill pill-closed">${esc(f.category || 'Tradicionais')}</span>${f.available ? '' : '<span class="pill pill-off">Pausado</span>'}${Object.keys(f.promo_prices || {}).length ? '<span class="pill pill-promo">Promoção</span>' : ''}</h4>
             <p>${esc(f.description) || '<i>Sem descrição</i>'}</p>
             <div class="muted" style="font-size:12.5px;margin-top:4px">${priceTags || 'Sem preço definido'}</div>
           </div>
@@ -751,7 +753,7 @@ function renderPizzas() {
 $('#pizza-enabled').addEventListener('change', async (e) => {
   try {
     state.me = await api('/api/me', { method: 'PUT', body: { pizza_enabled: e.target.checked } });
-    toast(state.me.pizza_enabled ? 'Montador de pizzas ativado na loja!' : 'Montador de pizzas desativado.');
+    toast(state.me.pizza_enabled ? 'Pizzas ativadas na loja!' : 'Pizzas desativadas.');
     renderSetup();
   } catch (err) { e.target.checked = !e.target.checked; toast(err.message, 'error'); }
 });
@@ -790,6 +792,16 @@ sForm.addEventListener('submit', async (e) => {
 $('#sizes-list').addEventListener('click', async (e) => {
   const act = e.target.closest('[data-sact]');
   if (!act) return;
+  if (act.dataset.sact === 'defaults') {
+    act.disabled = true;
+    try {
+      for (const [name, slices, max_flavors] of [['Pequena', 4, 1], ['Média', 6, 2], ['Grande', 8, 2], ['Família', 12, 3]]) {
+        state.pizzaSizes.push(await api('/api/pizza/sizes', { method: 'POST', body: { name, slices, max_flavors } }));
+      }
+      toast('Tamanhos criados! Ajuste fatias e sabores se precisar.');
+    } catch (err) { toast(err.message, 'error'); }
+    return renderPizzas();
+  }
   const id = Number(act.closest('.size-row').dataset.sid);
   const s = state.pizzaSizes.find((x) => x.id === id);
   if (act.dataset.sact === 'edit') openSizeModal(s);
@@ -834,8 +846,10 @@ function openFlavorModal(f = null) {
     <div class="size-price-item">
       <label>${esc(s.name)} (${s.slices} fat.)</label>
       <div class="input-prefix"><span>R$</span><input type="text" inputmode="numeric" class="money flavor-price" data-sid="${s.id}" value="${centsToInput(f?.prices?.[s.id])}" placeholder="0,00" /></div>
+      <label class="promo-label">Promoção (opcional)</label>
+      <div class="input-prefix"><span>R$</span><input type="text" inputmode="numeric" class="money flavor-promo" data-sid="${s.id}" value="${centsToInput(f?.promo_prices?.[s.id])}" placeholder="Sem promoção" /></div>
     </div>`).join('');
-  $$('.flavor-price', fForm).forEach(moneyMask);
+  $$('.flavor-price, .flavor-promo', fForm).forEach(moneyMask);
 
   setFlavorPhoto(f?.image || null);
   openModal('flavor-modal');
@@ -865,7 +879,10 @@ fForm.addEventListener('submit', async (e) => {
   $$('.flavor-price', fForm).forEach((inp) => {
     if (inp.value.trim()) prices[inp.dataset.sid] = inp.value.trim();
   });
+  const promo = {};
+  $$('.flavor-promo', fForm).forEach((inp) => { if (inp.value.trim()) promo[inp.dataset.sid] = inp.value.trim(); });
   const fd = new FormData();
+  fd.append('promo_prices', JSON.stringify(promo));
   fd.append('name', fForm.name.value);
   fd.append('category', fForm.category.value);
   fd.append('description', fForm.description.value);

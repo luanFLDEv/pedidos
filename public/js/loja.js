@@ -174,19 +174,46 @@ function productCard(p) {
 }
 
 function sizeMinPrice(sizeId) {
-  const prices = data.pizza.flavors.map((f) => f.prices?.[sizeId]).filter((v) => v > 0);
+  const prices = data.pizza.flavors.map((f) => flavorPrice(f, sizeId)).filter((v) => v > 0);
   return prices.length ? Math.min(...prices) : 0;
 }
 
-function pizzaSizeCard(s) {
+// Desenho da pizza com o número de fatias do tamanho
+function pizzaArt(slices) {
+  const n = Math.max(1, Math.min(16, slices));
+  const cuts = n < 2 ? '' : Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * 2 * Math.PI - Math.PI / 2;
+    return `<path d="M50 50L${(50 + 41 * Math.cos(a)).toFixed(1)} ${(50 + 41 * Math.sin(a)).toFixed(1)}"/>`;
+  }).join('');
+  const dots = [[36, 30], [63, 28], [73, 52], [58, 70], [33, 66], [27, 47], [50, 45]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="5.5"/>`).join('');
+  return `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48" fill="#d9924a"/><circle cx="50" cy="50" r="41" fill="#ffd068"/><g fill="#d5402f">${dots}</g><g stroke="#d9924a" stroke-width="1.6">${cuts}</g></svg>`;
+}
+
+function pizzaSizeCard(s, i, list) {
   const min = sizeMinPrice(s.id);
-  return `<div class="pz-size-card" data-size-id="${s.id}">
-    <div class="pz-icon">${ICONS.pizza}</div>
-    <div>
-      <h3>Pizza ${esc(s.name)}</h3>
-      <p>${s.slices} fatias • até ${s.max_flavors} ${s.max_flavors === 1 ? 'sabor' : 'sabores'}</p>
-      ${min ? `<div class="pz-from">A partir de ${money(min)}</div>` : ''}
+  if (!min) return '';
+  const scale = list.length > 1 ? 62 + (i / (list.length - 1)) * 38 : 90; // desenho cresce com o tamanho
+  return `<button type="button" class="pz-size-card" data-size-id="${s.id}">
+    <span class="pz-art"><span style="width:${scale.toFixed(0)}%">${pizzaArt(s.slices)}</span></span>
+    <strong>${esc(s.name)}</strong>
+    <span class="pz-info">${s.slices} fatias<br>até ${s.max_flavors} ${s.max_flavors === 1 ? 'sabor' : 'sabores'}</span>
+    <span class="pz-from">a partir de <b>${money(min)}</b></span>
+  </button>`;
+}
+
+// Sabor de pizza na lista de promoções ou na busca: abre a pizza já com esse sabor marcado
+function flavorCard(f, promoOnly) {
+  const sizes = data.pizza.sizes.filter((s) => (promoOnly ? flavorPromo(f, s.id) : flavorPrice(f, s.id)));
+  if (!sizes.length) return '';
+  const best = Math.max(...sizes.map((s) => (flavorPromo(f, s.id) ? discountPct(f.prices[s.id], flavorPromo(f, s.id)) : 0)));
+  return `<div class="p-card" data-flavor-id="${f.id}" data-flavor-size="${sizes[0].id}">
+    <div class="p-text">
+      ${best ? `<div class="p-tags"><span class="pill pill-promo">-${best}%</span></div>` : ''}
+      <h3>Pizza ${esc(f.name)}</h3>
+      ${f.description ? `<p>${esc(f.description)}</p>` : '<div style="flex:1"></div>'}
+      <div class="pz-promo-sizes">${sizes.map((s) => `<span>${esc(s.name)} ${flavorPromo(f, s.id) ? `<b class="price-promo">${money(flavorPromo(f, s.id))}</b> <s>${money(f.prices[s.id])}</s>` : `<b>${money(f.prices[s.id])}</b>`}</span>`).join('')}</div>
     </div>
+    ${f.image ? `<div class="p-img" ${bg(f.image)}></div>` : ''}
   </div>`;
 }
 
@@ -234,9 +261,11 @@ function render() {
   const promos = products.filter((p) => p.promo_price);
   const sections = [];
 
+  const flavorPromos = hasPizza ? pizza.flavors.filter((f) => pizza.sizes.some((s) => flavorPromo(f, s.id))) : [];
+
+  if (hasPizza) sections.push({ id: 'pizzas', name: 'Pizzas 🍕', pizza: true, items: pizza.sizes });
   if (featured.length) sections.push({ id: 'destaques', name: 'Destaques', featured: true, items: featured });
-  if (hasPizza) sections.push({ id: 'monte-pizza', name: 'Monte sua pizza 🍕', pizza: true, items: pizza.sizes });
-  if (promos.length) sections.push({ id: 'promocoes', name: 'Promoções 🔥', items: promos });
+  if (promos.length || flavorPromos.length) sections.push({ id: 'promocoes', name: 'Promoções 🔥', items: promos, flavors: flavorPromos });
   categories.forEach((c) => {
     const items = products.filter((p) => p.category_id === c.id);
     if (items.length) sections.push({ id: `cat-${c.id}`, name: c.name, items });
@@ -278,10 +307,10 @@ function render() {
     <div id="sections">
       ${sections.map((s) => `
         <section class="section" id="${s.id}">
-          <h2>${esc(s.name)} ${s.featured ? '<small>Os mais pedidos da casa</small>' : s.pizza ? '<small>Escolha o tamanho e combine os sabores</small>' : ''}</h2>
+          <h2>${esc(s.name)} ${s.featured ? '<small>Os mais pedidos da casa</small>' : s.pizza ? '<small>Escolha o tamanho, depois os sabores e a borda</small>' : ''}</h2>
           ${s.featured ? `<div class="featured-row">${s.items.map(featuredCard).join('')}</div>`
             : s.pizza ? `<div class="pizza-sizes-grid">${s.items.map(pizzaSizeCard).join('')}</div>`
-            : `<div class="p-grid">${s.items.map(productCard).join('')}</div>`}
+            : `<div class="p-grid">${(s.flavors || []).map((f) => flavorCard(f, true)).join('')}${s.items.map(productCard).join('')}</div>`}
         </section>`).join('')}
     </div>
     <div id="search-results" class="hidden"></div>`
@@ -302,6 +331,8 @@ root.addEventListener('click', (e) => {
   if (card) openProduct(Number(card.dataset.id));
   const pz = e.target.closest('[data-size-id]');
   if (pz) openPizzaBuilder(Number(pz.dataset.sizeId));
+  const fl = e.target.closest('[data-flavor-id]');
+  if (fl) openPizzaBuilder(Number(fl.dataset.flavorSize), Number(fl.dataset.flavorId));
   const tab = e.target.closest('[data-target]');
   if (tab && !tabDragged) document.getElementById(tab.dataset.target)?.scrollIntoView({ behavior: 'smooth' });
 });
@@ -352,8 +383,9 @@ function bindEvents(sections) {
       res.classList.toggle('hidden', !q);
       if (!q) return;
       const found = data.products.filter((p) => p.name.toLowerCase().includes(q) || (p.description || '').toLowerCase().includes(q));
+      const pizzas = data.pizza?.enabled ? data.pizza.flavors.filter((f) => `pizza ${f.name} ${f.description || ''}`.toLowerCase().includes(q)).map((f) => flavorCard(f, false)).join('') : '';
       res.innerHTML = `<section class="section"><h2>Resultados para "${esc(search.value.trim())}"</h2>
-        ${found.length ? `<div class="p-grid">${found.map(productCard).join('')}</div>` : '<p class="muted">Nenhum item encontrado.</p>'}</section>`;
+        ${found.length || pizzas ? `<div class="p-grid">${pizzas}${found.map(productCard).join('')}</div>` : '<p class="muted">Nenhum item encontrado.</p>'}</section>`;
     });
   }
 
@@ -428,7 +460,11 @@ function openProduct(id) {
 
 // ---------------------------------------------------------------- Montador de Pizza
 const pzState = { sizeId: null, flavors: [], extras: [], qty: 1, note: '' };
-const flavorPrice = (f, sizeId) => f?.prices?.[sizeId] || 0;
+const flavorPromo = (f, sizeId) => { // preço promocional do sabor nesse tamanho (0 = sem promoção)
+  const promo = f?.promo_prices?.[sizeId] || 0;
+  return promo > 0 && promo < (f.prices?.[sizeId] || 0) ? promo : 0;
+};
+const flavorPrice = (f, sizeId) => flavorPromo(f, sizeId) || f?.prices?.[sizeId] || 0;
 const pizzaExtras = () => data.restaurant.pizza_extras || [];
 const FRACTIONS = { 1: '', 2: '½', 3: '⅓', 4: '¼', 5: '⅕', 6: '⅙' };
 
@@ -442,15 +478,16 @@ function calcPizzaPrice() {
   return Math.max(...prices) + extras; // vale o sabor mais caro
 }
 
-function openPizzaBuilder(sizeId) {
+function openPizzaBuilder(sizeId, flavorId) {
   const sizes = data.pizza.sizes;
   pzState.sizeId = sizeId || sizes[0].id;
-  pzState.flavors = [];
+  pzState.flavors = flavorId ? [flavorId] : [];
   pzState.extras = [];
   pzState.qty = 1;
   pzState.note = '';
   renderPizzaBuilder();
   openModal('pizza-modal');
+  document.getElementById('pz-body').scrollTop = 0;
 }
 
 function renderPizzaBuilder() {
@@ -463,14 +500,16 @@ function renderPizzaBuilder() {
     .filter((fid) => data.pizza.flavors.find((f) => f.id === fid)?.prices?.[size.id] > 0)
     .slice(0, size.max_flavors);
 
-  const ruleText = 'Vale o preço do sabor mais caro';
   document.getElementById('pz-title').textContent = `Pizza ${size.name}`;
-  document.getElementById('pz-subtitle').textContent = `${size.slices} fatias • até ${size.max_flavors} ${size.max_flavors === 1 ? 'sabor' : 'sabores'} • ${ruleText}`;
+  document.getElementById('pz-subtitle').textContent = `${size.slices} fatias • até ${size.max_flavors} ${size.max_flavors === 1 ? 'sabor' : 'sabores'}`;
 
+  const bordas = pizzaExtras().filter((x) => x.type === 'borda');
+  const adicionais = pizzaExtras().filter((x) => x.type !== 'borda');
   const cats = [...new Set(data.pizza.flavors.map((f) => f.category || 'Tradicionais'))];
   const frac = FRACTIONS[pzState.flavors.length] || '';
 
   document.getElementById('pz-body').innerHTML = `
+    <h4 class="pz-step"><b>1</b> Tamanho</h4>
     <div class="pz-size-tabs">
       ${sizes.map((s) => `
         <button type="button" class="pz-tab ${s.id === size.id ? 'active' : ''}" data-pz-size="${s.id}">
@@ -479,9 +518,10 @@ function renderPizzaBuilder() {
         </button>`).join('')}
     </div>
     <div class="pz-counter">
-      <strong>Escolha de 1 até ${size.max_flavors} ${size.max_flavors === 1 ? 'sabor' : 'sabores'}</strong>
+      <h4 class="pz-step"><b>2</b> ${size.max_flavors === 1 ? 'Escolha o sabor' : `Escolha até ${size.max_flavors} sabores`}</h4>
       <span class="pill ${pzState.flavors.length ? 'pill-open' : 'pill-closed'}">${pzState.flavors.length} / ${size.max_flavors}</span>
     </div>
+    ${size.max_flavors > 1 ? '<p class="pz-rule">Com mais de um sabor, vale o preço do mais caro.</p>' : ''}
     ${cats.map((c) => {
       const items = data.pizza.flavors.filter((f) => (f.category || 'Tradicionais') === c && f.prices?.[size.id] > 0);
       if (!items.length) return '';
@@ -495,21 +535,29 @@ function renderPizzaBuilder() {
               <h4>${sel && frac ? `<span class="pill pill-featured">${frac}</span>` : ''}${esc(f.name)}</h4>
               ${f.description ? `<p>${esc(f.description)}</p>` : ''}
             </div>
-            <div class="pz-f-price">${money(f.prices[size.id])}</div>
+            <div class="pz-f-price">${flavorPromo(f, size.id) ? `<s>${money(f.prices[size.id])}</s><span class="price-promo">${money(flavorPromo(f, size.id))}</span>` : money(f.prices[size.id])}</div>
             <div class="pz-check">${sel ? '✓' : ''}</div>
           </div>`;
       }).join('');
     }).join('')}
-    ${pizzaExtras().length ? `
-      <div class="pz-cat-title">Borda e adicionais <small>(opcional)</small></div>
-      ${pizzaExtras().map((x) => `
+    ${bordas.length ? `
+      <h4 class="pz-step"><b>3</b> Borda</h4>
+      ${[{ name: '', price: 0 }, ...bordas].map((x) => `
+        <label class="pz-extra">
+          <input type="radio" name="pz-borda" data-pz-borda="${esc(x.name)}" ${(x.name ? pzState.extras.includes(x.name) : !bordas.some((b) => pzState.extras.includes(b.name))) ? 'checked' : ''} />
+          <span>${x.name ? esc(x.name) : 'Sem borda recheada'}</span>
+          <b>${x.price ? `+ ${money(x.price)}` : x.name ? 'grátis' : ''}</b>
+        </label>`).join('')}` : ''}
+    ${adicionais.length ? `
+      <h4 class="pz-step"><b>${bordas.length ? 4 : 3}</b> Adicionais <small>(opcional)</small></h4>
+      ${adicionais.map((x) => `
         <label class="pz-extra">
           <input type="checkbox" data-pz-extra="${esc(x.name)}" ${pzState.extras.includes(x.name) ? 'checked' : ''} />
           <span>${esc(x.name)}</span>
           <b>${x.price ? `+ ${money(x.price)}` : 'grátis'}</b>
         </label>`).join('')}` : ''}
     <div style="margin-top:14px">
-      <input type="text" class="pm-note" id="pz-note" maxlength="160" value="${esc(pzState.note)}" placeholder="Observação (ex.: borda sem cebola, bem assada)" />
+      <input type="text" class="pm-note" id="pz-note" maxlength="160" value="${esc(pzState.note)}" placeholder="Observação (ex.: sem cebola, bem assada)" />
     </div>
   `;
 
@@ -558,6 +606,12 @@ document.getElementById('pz-body').addEventListener('click', (e) => {
 });
 
 document.getElementById('pz-body').addEventListener('change', (e) => {
+  const borda = e.target.closest('[data-pz-borda]');
+  if (borda) { // só uma borda por pizza
+    pzState.extras = pzState.extras.filter((n) => pizzaExtras().find((o) => o.name === n)?.type !== 'borda');
+    if (borda.dataset.pzBorda) pzState.extras.push(borda.dataset.pzBorda);
+    return syncPizzaFooter();
+  }
   const x = e.target.closest('[data-pz-extra]');
   if (!x) return;
   const name = x.dataset.pzExtra;
@@ -575,7 +629,7 @@ document.getElementById('pz-add').addEventListener('click', () => {
   const selected = pzState.flavors.map((id) => data.pizza.flavors.find((f) => f.id === id)).filter(Boolean);
   const frac = FRACTIONS[selected.length] || '';
   const extras = pizzaExtras().filter((x) => pzState.extras.includes(x.name)).map((x) => x.name);
-  const details = selected.map((f) => `${frac ? frac + ' ' : ''}${f.name}`).join(' + ') + extras.map((n) => ` + ${n}`).join('');
+  const details = selected.map((f) => `${frac ? frac + ' ' : ''}${f.name}`).join(' + ') + extras.map((n) => ` • ${n}`).join('');
   const unit = calcPizzaPrice();
   const sortedIds = [...pzState.flavors].sort((a, b) => a - b).join('-');
   const added = addToBag({
@@ -869,7 +923,7 @@ document.getElementById('bag-foot').addEventListener('click', async (e) => {
     '',
     ...created.items.map((it) => {
       let l = `• ${it.qty}x *${it.name}* — ${money(it.unitPrice * it.qty)}`;
-      if (it.details) l += `\n   Sabores: ${it.details}`;
+      if (it.details) l += `\n   ${it.details}`;
       if (it.note) l += `\n   Obs.: ${it.note}`;
       return l;
     }),

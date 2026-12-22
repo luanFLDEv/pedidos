@@ -122,6 +122,8 @@ UPDATE restaurants SET phone = '${DEMO_PHONE}' WHERE is_demo = 1 AND phone IS DI
 
 -- busca do nome pelo WhatsApp já usado em outro pedido (rodada 3)
 CREATE INDEX IF NOT EXISTS idx_orders_phone ON orders (regexp_replace(customer_phone, '[^0-9]', '', 'g'));
+-- promoção por sabor e tamanho (rodada 4)
+ALTER TABLE pizza_flavors ADD COLUMN IF NOT EXISTS promo_prices TEXT DEFAULT '{}';
 
 CREATE TABLE IF NOT EXISTS rate_limits (
   key      TEXT PRIMARY KEY,
