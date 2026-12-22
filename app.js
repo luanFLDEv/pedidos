@@ -299,7 +299,8 @@ app.put('/api/me', auth, async (req, res) => {
   for (const k of ['description', 'category', 'phone', 'address', 'delivery_time']) {
     if (b[k] !== undefined) fields[k] = String(b[k]).trim().slice(0, 500);
   }
-  if (fields.phone !== undefined && !req.isDemo && !phoneDigits(fields.phone)) {
+  if (req.isDemo) delete fields.phone; // a demo é aberta a todos: ninguém troca o número que recebe os testes
+  if (fields.phone !== undefined && !phoneDigits(fields.phone)) {
     return res.status(400).json({ error: 'Informe o WhatsApp da loja, com DDD. É nele que os pedidos chegam.' });
   }
   for (const k of ['delivery_fee', 'min_order']) {
@@ -587,7 +588,9 @@ app.get('/api/orders', auth, async (req, res) => {
   const rows = await all(`SELECT * FROM orders WHERE restaurant_id = $1 AND (status IN ('new', 'preparing', 'dispatched')
     OR id IN (SELECT id FROM orders WHERE restaurant_id = $1 AND status IN ('done', 'canceled') ORDER BY id DESC LIMIT 200))
     ORDER BY id DESC`, [req.restaurantId]);
-  res.json(rows.map(mapOrder));
+  // na demo qualquer pessoa vê os pedidos: esconde o telefone de quem testou
+  const hide = (o) => (req.isDemo ? { ...o, customer_phone: `(••) •••••-${o.customer_phone.replace(/\D/g, '').slice(-4)}` } : o);
+  res.json(rows.map(mapOrder).map(hide));
 });
 
 app.put('/api/orders/:id/status', auth, async (req, res) => {
@@ -595,6 +598,7 @@ app.put('/api/orders/:id/status', auth, async (req, res) => {
   if (!ORDER_STATUSES.has(status)) return res.status(400).json({ error: 'Status inválido.' });
   const o = await one('UPDATE orders SET status = $1, updated_at = now() WHERE id = $2 AND restaurant_id = $3 RETURNING *', [status, toId(req.params.id), req.restaurantId]);
   if (!o) return res.status(404).json({ error: 'Pedido não encontrado.' });
+  if (req.isDemo) o.customer_phone = `(••) •••••-${o.customer_phone.replace(/\D/g, '').slice(-4)}`;
   res.json(mapOrder(o));
 });
 

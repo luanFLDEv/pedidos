@@ -794,7 +794,7 @@ function renderOrderSent() {
         <h3>Agora envie no WhatsApp da loja</h3>
         <p>A mensagem já está pronta. É só tocar em <b>enviar</b> na conversa com ${esc(o.store)}.</p>
         <a class="btn btn-wa btn-block" href="${esc(o.waUrl)}" target="_blank" rel="noopener" id="open-wa">Abrir WhatsApp e enviar</a>
-        <p class="muted" style="margin-top:14px">O pedido também já está no painel da loja, que vai responder no seu WhatsApp.</p>`
+        <p class="muted" style="margin-top:14px">${o.demo ? 'Loja de exemplo: é um pedido de teste e não será entregue.' : 'O pedido também já está no painel da loja, que vai responder no seu WhatsApp.'}</p>`
       : `<h3>Pedido enviado para a loja</h3>
         <p>${o.demo ? 'Esta é uma loja de exemplo: o pedido é de teste e não será entregue.' : 'A loja vai responder no WhatsApp que você informou.'}</p>`}
       <p class="muted">Pagamento (${esc(o.pay)}) ${o.mode === 'pickup' ? 'na retirada' : 'na entrega'}, direto com a loja.</p>
@@ -865,7 +865,7 @@ document.getElementById('bag-foot').addEventListener('click', async (e) => {
   const fee = created.delivery_fee;
   const total = created.total;
   const lines = [
-    `*Pedido #${created.code} — ${bag.restaurantName}*`,
+    `*${data.restaurant.is_demo ? '[TESTE] ' : ''}Pedido #${created.code} — ${bag.restaurantName}*`,
     '',
     ...created.items.map((it) => {
       let l = `• ${it.qty}x *${it.name}* — ${money(it.unitPrice * it.qty)}`;

@@ -2,7 +2,7 @@
 // Uso local: npm run seed   •   Na Vercel: variável SEED_DEMO=1 (roda sozinho se o banco estiver vazio)
 // As fotos de exemplo usam o link direto do Unsplash (não ocupam espaço no Blob).
 const crypto = require('crypto');
-const { all, one } = require('./db');
+const { all, one, DEMO_PHONE } = require('./db');
 
 function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -84,7 +84,7 @@ const STORES = [
     slug: 'burger-da-esquina',
     description: 'Hambúrguer artesanal na brasa, pão brioche e muito queijo. Desde 2015.',
     category: 'Lanches',
-    phone: '',
+    phone: DEMO_PHONE,
     address: 'Endereço de exemplo',
     delivery_fee: 599,
     min_order: 2000,
@@ -123,7 +123,7 @@ const STORES = [
     slug: 'pastel-do-ze',
     description: 'Massa sequinha e crocante frita na hora, com recheio generoso de ponta a ponta.',
     category: 'Pastel',
-    phone: '',
+    phone: DEMO_PHONE,
     address: 'Endereço de exemplo',
     delivery_fee: 0,
     min_order: 1500,
@@ -161,7 +161,7 @@ const STORES = [
     slug: 'sabor-da-casa',
     description: 'Comida caseira feita no fogão a lenha, porções fartas e tempero de verdade.',
     category: 'Brasileira',
-    phone: '',
+    phone: DEMO_PHONE,
     address: 'Endereço de exemplo',
     delivery_fee: 499,
     min_order: 2500,
@@ -200,7 +200,7 @@ const STORES = [
     slug: 'churros-da-praca',
     description: 'Churros crocantes por fora, macios por dentro e muito recheio artesanal.',
     category: 'Doces & Bolos',
-    phone: '',
+    phone: DEMO_PHONE,
     address: 'Endereço de exemplo',
     delivery_fee: 399,
     min_order: 1500,
@@ -237,7 +237,7 @@ const STORES = [
     slug: 'rei-dos-salgados',
     description: 'Coxinhas, risoles, bolinhos e combos quentinhos para o seu lanche ou festa.',
     category: 'Lanches',
-    phone: '',
+    phone: DEMO_PHONE,
     address: 'Endereço de exemplo',
     delivery_fee: 0,
     min_order: 1800,
@@ -275,7 +275,7 @@ const STORES = [
     slug: 'bella-napoli',
     description: 'Massa de fermentação natural 48h, assada em forno a lenha a 450°C.',
     category: 'Pizza',
-    phone: '',
+    phone: DEMO_PHONE,
     address: 'Endereço de exemplo',
     delivery_fee: 700,
     min_order: 3500,

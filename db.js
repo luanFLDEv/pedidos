@@ -13,6 +13,9 @@ const DEFAULT_HOURS = JSON.stringify({
   6: { open: true, from: '18:00', to: '00:30' },
 });
 
+// WhatsApp que recebe os pedidos de teste das lojas de exemplo
+const DEMO_PHONE = '(77) 99969-5024';
+
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS restaurants (
   id            SERIAL PRIMARY KEY,
@@ -115,6 +118,7 @@ CREATE INDEX IF NOT EXISTS idx_orders_restaurant ON orders(restaurant_id, status
 -- colunas novas (rodada 2)
 ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS pizza_extras TEXT DEFAULT '[]';
 ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS is_demo INTEGER DEFAULT 0;
+UPDATE restaurants SET phone = '${DEMO_PHONE}' WHERE is_demo = 1 AND phone IS DISTINCT FROM '${DEMO_PHONE}';
 
 -- busca do nome pelo WhatsApp já usado em outro pedido (rodada 3)
 CREATE INDEX IF NOT EXISTS idx_orders_phone ON orders (regexp_replace(customer_phone, '[^0-9]', '', 'g'));
@@ -176,4 +180,4 @@ async function one(sql, params = []) {
   return (await all(sql, params))[0];
 }
 
-module.exports = { all, one, ready, DEFAULT_HOURS };
+module.exports = { all, one, ready, DEFAULT_HOURS, DEMO_PHONE };
