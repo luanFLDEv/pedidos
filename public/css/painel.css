@@ -269,3 +269,21 @@
 .extra-row .input-prefix input { padding-left: 52px !important; }
 .extra-row input { width: 100%; min-width: 0; }
 .extra-row .input-prefix { min-width: 0; }
+
+/* rodada 3: resposta ao cliente, conexão, som e histórico */
+.offline-bar { position: sticky; top: 0; z-index: 20; background: var(--brand-dark); color: #fff; padding: 12px 16px; border-radius: 10px; margin-bottom: 14px; font-size: 14.5px; }
+.setup-bar { background: #fff7e6; border: 1px solid #f3ddae; color: #6b4700; padding: 12px 16px; border-radius: 10px; margin-bottom: 14px; font-size: 14.5px; display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.setup-bar a { color: inherit; font-weight: 600; text-decoration: underline; }
+.offline-bar.hidden, .setup-bar.hidden, .order-notice.hidden { display: none; }
+.sound-btn.blocked { background: #fff7e6; border-color: #e0a63a; color: #6b4700; font-weight: 600; }
+.t-phone { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.btn.t-reply { background: var(--green-soft); color: #0b6b38; border: 1px solid #bfe5cf; }
+.btn.t-reply:hover { background: #d6efe1; }
+.ticket .t-reply { width: 100%; margin-top: 6px; padding: 9px 10px; font-size: 13.5px; }
+.h-click { cursor: pointer; }
+.h-click:hover { background: #fafafa; }
+.h-detail { padding: 14px 18px; background: #fafafa; border-bottom: 1px solid #f2f2f2; font-size: 14px; display: grid; gap: 6px; }
+.h-detail ul { margin: 0; padding-left: 18px; }
+.h-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.order-notice { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 50; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px;
+  background: #fff; border: 1px solid var(--line); box-shadow: var(--shadow-lg); border-radius: 12px; padding: 12px 16px; font-size: 14.5px; width: max-content; max-width: calc(100vw - 24px); }

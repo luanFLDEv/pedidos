@@ -116,6 +116,9 @@ CREATE INDEX IF NOT EXISTS idx_orders_restaurant ON orders(restaurant_id, status
 ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS pizza_extras TEXT DEFAULT '[]';
 ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS is_demo INTEGER DEFAULT 0;
 
+-- busca do nome pelo WhatsApp já usado em outro pedido (rodada 3)
+CREATE INDEX IF NOT EXISTS idx_orders_phone ON orders (regexp_replace(customer_phone, '[^0-9]', '', 'g'));
+
 CREATE TABLE IF NOT EXISTS rate_limits (
   key      TEXT PRIMARY KEY,
   n        INTEGER NOT NULL,

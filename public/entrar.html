@@ -91,6 +91,7 @@
       <p class="sub">Leva menos de 1 minuto. Depois é só montar o cardápio.</p>
       <div class="alert alert-error" id="reg-err"></div>
       <div class="field"><label for="r-name">Nome do restaurante</label><input type="text" id="r-name" required placeholder="Ex.: Burger da Esquina" /></div>
+      <div class="field"><label for="r-phone">WhatsApp da loja</label><input type="tel" id="r-phone" required inputmode="tel" autocomplete="tel" placeholder="(77) 99999-9999" /><span class="hint">Os pedidos chegam neste número.</span></div>
       <div class="field"><label for="r-email">E-mail</label><input type="email" id="r-email" required autocomplete="email" placeholder="voce@restaurante.com" /></div>
       <div class="field"><label for="r-pass">Senha</label>
         <div class="pw-wrap"><input type="password" id="r-pass" required minlength="6" autocomplete="new-password" placeholder="Mínimo 6 caracteres" /><button type="button" class="pw-toggle">Mostrar</button></div>
@@ -145,6 +146,7 @@
       e.preventDefault();
       submit(regForm, 'reg-err', '/api/auth/register', {
         name: document.getElementById('r-name').value,
+        phone: document.getElementById('r-phone').value,
         email: document.getElementById('r-email').value,
         password: document.getElementById('r-pass').value,
       });

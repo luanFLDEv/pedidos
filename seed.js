@@ -354,7 +354,7 @@ async function seedDemo({ log = console.log } = {}) {
     }
 
     const { id: rid } = await ins('restaurants', {
-      email: s.email, password_hash: hashPassword('123456'), name: s.name, slug: s.slug, description: s.description,
+      email: s.email, password_hash: hashPassword(crypto.randomBytes(24).toString('hex')), name: s.name, slug: s.slug, description: s.description,
       category: s.category, phone: s.phone, address: s.address, logo: img(s.logoKey), banner: img(s.bannerKey),
       delivery_fee: s.delivery_fee, min_order: s.min_order, delivery_time: s.delivery_time, hours: s.hours, is_demo: 1,
     });
@@ -368,7 +368,7 @@ async function seedDemo({ log = console.log } = {}) {
       }
     }
     if (s.pizza) await seedPizza(rid, s.pizza, img, ins);
-    log(`✔ Criada: ${s.name} (${s.email} / 123456) → /loja/${s.slug}`);
+    log(`✔ Criada: ${s.name} (${s.email}) → /loja/${s.slug}`);
   }
 }
 

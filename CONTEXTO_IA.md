@@ -38,7 +38,8 @@ O diferencial de quem vende mais ali dentro é simples e visual:
   - **Regra de 1 estabelecimento por vez:** se o cliente tentar adicionar item de outra loja, aparece um modal perguntando se quer limpar a sacola anterior ou manter.
   - Botão no cabeçalho + barra fixa inferior no mobile.
   - Ajuste de quantidade, observação por item, escolha entre **Entrega** ou **Retirar na loja** (zera taxa na retirada), validação de pedido mínimo, dados do cliente (nome, WhatsApp, endereço), forma de pagamento (**Pix**, **Cartão**, **Dinheiro** com troco) e observação geral.
-  - **Envio duplo:** ao finalizar, o pedido é **salvo no painel do restaurante em tempo real** e **também abre o WhatsApp da loja** com o resumo completo formatado.
+  - **Envio duplo:** ao finalizar, o pedido é **salvo no painel** e **abre o WhatsApp da loja** com o resumo pronto (o cliente toca em enviar; não usa a API do WhatsApp).
+  - Pede o WhatsApp antes do nome; `POST /api/public/customer` devolve só o primeiro nome de quem já pediu.
 
 ### C. Área do Restaurante (`/entrar` e `/painel`)
 - **Restaurante demo (`/entrar`):** botão que entra na Pizzaria Bella Napoli (`pizza@demo.com`) sem cadastro, com pedidos de exemplo e reset automático a cada 12 h (`resetDemo` em `seed.js`); senha, fotos, exclusões e link da loja ficam travados (`noDemo` em `app.js`).
@@ -79,7 +80,7 @@ O diferencial de quem vende mais ali dentro é simples e visual:
   - `db.js` — conexão e tabelas `restaurants`, `sessions`, `categories`, `products`, `pizza_sizes`, `pizza_flavors`, `orders`, `rate_limits`.
   - `storage.js` — salvar/apagar imagens (confere o tipo real do arquivo).
   - `hours.js` — aberto/fechado no fuso `APP_TZ` (padrão America/Sao_Paulo), com turnos que passam da meia-noite.
-  - `seed.js` — 6 lojas de exemplo com fotos do Unsplash (senha `123456`); `npm run seed` ou `SEED_DEMO=1` na Vercel.
+  - `seed.js` — 6 lojas de exemplo com fotos do Unsplash (sem login por senha); `npm run seed` ou `SEED_DEMO=1` na Vercel.
   - `public/index.html`, `public/entrar.html`, `public/loja.html` + `js/loja.js`, `public/painel.html` + `js/painel.js`, `js/common.js` + `css/base.css`.
 - **Regra importante:** preço dos pedidos é sempre recalculado no servidor (`priceOrderItem` em `app.js`).
 

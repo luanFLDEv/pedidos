@@ -2,8 +2,8 @@
 // Nome provisório da plataforma — troque aqui quando tiver o nome definitivo.
 window.BRAND = { name: 'Quem Tá Aberto?', initial: 'Q' };
 
-const api = async (url, { method = 'GET', body, form } = {}) => {
-  const opts = { method, headers: {}, credentials: 'same-origin' };
+const api = async (url, { method = 'GET', body, form, signal } = {}) => {
+  const opts = { method, headers: {}, credentials: 'same-origin', signal };
   if (form) opts.body = form;
   else if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
   const res = await fetch(url, opts);

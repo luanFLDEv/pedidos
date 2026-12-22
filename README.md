@@ -33,11 +33,11 @@ Requer **Node.js 22+**. Sem variáveis de ambiente, usa um Postgres embutido (PG
 
 ```bash
 npm install
-npm run seed     # cria 6 lojas de exemplo com fotos (senha: 123456)
+npm run seed     # cria 6 lojas de exemplo com fotos
 npm start        # http://localhost:3000
 ```
 
-Lojas do `seed` (todas com senha `123456`):
+Lojas do `seed` (sem login por senha; só a Bella Napoli abre, pelo botão da demo):
 - `demo@demo.com` — Burger da Esquina (`/loja/burger-da-esquina`)
 - `pizza@demo.com` — Pizzaria Bella Napoli (`/loja/bella-napoli`, montador de pizzas ativo)
 - `pastel@demo.com` — Pastel do Zé (`/loja/pastel-do-ze`)
@@ -68,6 +68,14 @@ Na demo ficam travados: trocar senha, enviar fotos, excluir itens e mudar o link
 - **Sacola:** item que esgotou ou foi pausado aparece marcado e trava o envio.
 - **Story:** com a loja fechada mostra "Abre hoje às …" em vez de "Aberto agora".
 - Marca **Quem Tá Aberto?**.
+
+## Novidades da rodada 3
+- **Compra:** pede o WhatsApp antes do nome. Se o número já fez pedido, o primeiro nome é preenchido sozinho (no mesmo aparelho, também o endereço). Nada do que foi digitado some quando a sacola muda.
+- **WhatsApp:** ao fazer o pedido, ele é salvo no painel e o WhatsApp da loja abre com a mensagem pronta; o cliente só toca em enviar.
+- **Valores:** se a loja mudar preço ou taxa com a sacola aberta, o cliente vê o novo total antes de enviar.
+- **Vitrine:** só aparece loja com WhatsApp e item no cardápio. Loja nova começa fechada até definir os horários.
+- **Painel:** botão para responder o cliente em cada etapa, desfazer, aviso de internet caída, som que repete até responder, histórico com detalhes, impressão e reabertura.
+- **Lojas de exemplo:** não aceitam mais login por senha.
 
 ## Publicar na Vercel
 

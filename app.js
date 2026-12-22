@@ -91,6 +91,11 @@ function toCents(value) {
 }
 const bool = (v) => (v === true || v === 1 || v === '1' || v === 'true' || v === 'on' ? 1 : 0);
 const toId = (v) => { const n = Number(v); return Number.isInteger(n) && n > 0 && n < 2 ** 31 ? n : 0; };
+// Só os números do WhatsApp, com DDD e sem o 55: "(77) 99999-0000" -> "77999990000". Vazio se for inválido.
+const phoneDigits = (v) => {
+  const d = String(v || '').replace(/\D/g, '').replace(/^0+/, '').replace(/^55(?=\d{10,11}$)/, '');
+  return d.length === 10 || d.length === 11 ? d : '';
+};
 const safeJSON = (s, fb) => { try { return JSON.parse(s); } catch { return fb; } };
 
 // Limite de tentativas por IP, guardado no banco (funciona com várias instâncias na Vercel)
@@ -113,6 +118,7 @@ function rateLimit({ name, windowMs, max, message }) {
   };
 }
 const authLimit = rateLimit({ name: 'auth', windowMs: 15 * 60e3, max: 20, message: 'Muitas tentativas. Aguarde alguns minutos e tente de novo.' });
+const customerLimit = rateLimit({ name: 'customer', windowMs: 10 * 60e3, max: 20, message: 'Muitas consultas. Digite seu nome.' });
 const orderLimit = rateLimit({ name: 'order', windowMs: 10 * 60e3, max: 15, message: 'Muitos pedidos em pouco tempo. Aguarde alguns minutos.' });
 
 // limpeza ocasional (sessões vencidas e contadores antigos)
@@ -138,8 +144,9 @@ const DEMO_BLOCKED = 'Na demonstração não dá para fazer isso. Cadastre seu r
 async function auth(req, res, next) {
   const token = req.cookies.sid;
   if (!token) return res.status(401).json({ error: 'Não autenticado' });
-  const s = await one('SELECT s.*, r.email FROM sessions s JOIN restaurants r ON r.id = s.restaurant_id WHERE s.token = $1', [token]);
-  if (!s || Number(s.expires_at) < Date.now()) {
+  const s = await one('SELECT s.*, r.email, r.is_demo FROM sessions s JOIN restaurants r ON r.id = s.restaurant_id WHERE s.token = $1', [token]);
+  // lojas de exemplo que não são a demo oficial não têm painel (a senha delas é pública)
+  if (!s || Number(s.expires_at) < Date.now() || (s.is_demo && s.email !== DEMO_EMAIL)) {
     if (s) await all('DELETE FROM sessions WHERE token = $1', [token]);
     res.clearCookie('sid');
     return res.status(401).json({ error: 'Sessão expirada' });
@@ -205,10 +212,14 @@ const upload = multer({
 });
 
 // ---------------------------------------------------------------- auth
+// loja nova começa fechada em todos os dias: só aparece aberta quando o dono definir os horários
+const CLOSED_HOURS = JSON.stringify(Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, { open: false, from: '18:00', to: '23:00' }])));
+
 app.post('/api/auth/register', authLimit, async (req, res) => {
-  const { name, email, password } = req.body || {};
+  const { name, email, password, phone } = req.body || {};
   if (!name || String(name).trim().length < 2) return res.status(400).json({ error: 'Informe o nome do restaurante.' });
   if (!email || !/^\S+@\S+\.\S+$/.test(email)) return res.status(400).json({ error: 'E-mail inválido.' });
+  if (!phoneDigits(phone)) return res.status(400).json({ error: 'Informe o WhatsApp da loja, com DDD. É nele que os pedidos chegam.' });
   if (!password || String(password).length < 6) return res.status(400).json({ error: 'A senha deve ter pelo menos 6 caracteres.' });
 
   const mail = String(email).trim().toLowerCase();
@@ -217,6 +228,7 @@ app.post('/api/auth/register', authLimit, async (req, res) => {
   }
   const r = await insertRow('restaurants', {
     email: mail, password_hash: hashPassword(String(password)), name: String(name).trim().slice(0, 120), slug: await uniqueSlug(name),
+    phone: String(phone).trim().slice(0, 30), hours: CLOSED_HOURS,
   });
   // categorias iniciais para não começar com o cardápio vazio
   for (const [i, c] of ['Mais pedidos', 'Bebidas'].entries()) {
@@ -232,6 +244,7 @@ app.post('/api/auth/login', authLimit, async (req, res) => {
   if (!r || !verifyPassword(String(password || ''), r.password_hash)) {
     return res.status(401).json({ error: 'E-mail ou senha incorretos.' });
   }
+  if (r.is_demo) return res.status(403).json({ error: 'Esta é uma loja de exemplo. Use o botão "Entrar no restaurante demo".' });
   await createSession(req, res, r.id);
   cleanup().catch(() => {});
   res.json({ ok: true });
@@ -285,6 +298,9 @@ app.put('/api/me', auth, async (req, res) => {
   if (b.slug !== undefined && !req.isDemo) fields.slug = await uniqueSlug(b.slug || b.name || r.name, r.id);
   for (const k of ['description', 'category', 'phone', 'address', 'delivery_time']) {
     if (b[k] !== undefined) fields[k] = String(b[k]).trim().slice(0, 500);
+  }
+  if (fields.phone !== undefined && !req.isDemo && !phoneDigits(fields.phone)) {
+    return res.status(400).json({ error: 'Informe o WhatsApp da loja, com DDD. É nele que os pedidos chegam.' });
   }
   for (const k of ['delivery_fee', 'min_order']) {
     if (b[k] !== undefined) {
@@ -567,7 +583,10 @@ const ORDER_STATUSES = new Set(['new', 'preparing', 'dispatched', 'done', 'cance
 
 app.get('/api/orders', auth, async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  const rows = await all('SELECT * FROM orders WHERE restaurant_id = $1 ORDER BY id DESC LIMIT 100', [req.restaurantId]);
+  // todos os que estão em andamento + os 200 últimos finalizados
+  const rows = await all(`SELECT * FROM orders WHERE restaurant_id = $1 AND (status IN ('new', 'preparing', 'dispatched')
+    OR id IN (SELECT id FROM orders WHERE restaurant_id = $1 AND status IN ('done', 'canceled') ORDER BY id DESC LIMIT 200))
+    ORDER BY id DESC`, [req.restaurantId]);
   res.json(rows.map(mapOrder));
 });
 
@@ -630,10 +649,22 @@ async function priceOrderItem(r, it) {
   throw new Error('Item inválido na sacola. Limpe a sacola e adicione os itens de novo.');
 }
 
+// Cliente que já pediu antes: devolve só o primeiro nome (nunca endereço ou pedidos), com limite de consultas.
+app.post('/api/public/customer', customerLimit, async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const d = phoneDigits(req.body?.phone);
+  if (!d) return res.json({ name: '' });
+  const o = await one(`SELECT o.customer_name FROM orders o JOIN restaurants r ON r.id = o.restaurant_id
+    WHERE regexp_replace(o.customer_phone, '[^0-9]', '', 'g') IN ($1, $2, $3) AND COALESCE(r.is_demo, 0) = 0
+    ORDER BY o.id DESC LIMIT 1`, [d, `55${d}`, `0${d}`]);
+  res.json({ name: o ? o.customer_name.split(/\s+/)[0] : '' });
+});
+
 app.post('/api/public/restaurants/:slug/orders', orderLimit, async (req, res) => {
   const r = await one('SELECT * FROM restaurants WHERE slug = $1', [String(req.params.slug)]);
   if (!r) return res.status(404).json({ error: 'Loja não encontrada.' });
   if (!isOpenNow(safeJSON(r.hours, {}), !!r.paused)) return res.status(400).json({ error: 'A loja está fechada no momento.' });
+  if (!r.is_demo && !phoneDigits(r.phone)) return res.status(400).json({ error: 'Esta loja ainda não está recebendo pedidos.' });
 
   const b = req.body || {};
   const customerName = String(b.customer_name || '').trim().slice(0, 100);
@@ -641,13 +672,12 @@ app.post('/api/public/restaurants/:slug/orders', orderLimit, async (req, res) =>
   const deliveryMode = b.delivery_mode === 'pickup' ? 'pickup' : 'delivery';
   const address = String(b.address || '').trim().slice(0, 300);
   const paymentMethod = ['Pix', 'Cartão', 'Dinheiro'].includes(b.payment_method) ? b.payment_method : 'Pix';
-  const changeFor = String(b.change_for || '').trim().slice(0, 40);
+  const changeFor = paymentMethod === 'Dinheiro' ? String(b.change_for || '').trim().slice(0, 40) : '';
   const note = String(b.note || '').trim().slice(0, 300);
   const rawItems = Array.isArray(b.items) ? b.items : [];
 
+  if (!phoneDigits(customerPhone)) return res.status(400).json({ error: 'Informe um WhatsApp válido, com DDD.' });
   if (!customerName) return res.status(400).json({ error: 'Informe seu nome.' });
-  const phoneDigits = customerPhone.replace(/\D/g, '').replace(/^55(?=\d{10,11}$)/, '');
-  if (phoneDigits.length < 10 || phoneDigits.length > 11) return res.status(400).json({ error: 'Informe um WhatsApp válido, com DDD.' });
   if (deliveryMode === 'delivery' && (address.length < 10 || !/\d/.test(address))) {
     return res.status(400).json({ error: 'Informe o endereço completo: rua, número e bairro.' });
   }
@@ -666,6 +696,10 @@ app.post('/api/public/restaurants/:slug/orders', orderLimit, async (req, res) =>
     return res.status(400).json({ error: 'O pedido não atingiu o valor mínimo para entrega.' });
   }
   const deliveryFee = deliveryMode === 'delivery' ? (r.delivery_fee || 0) : 0;
+  // o cliente só envia o valor que está vendo: se a loja mudou preço ou taxa, a tela atualiza e ele confere
+  if (b.expected_total !== undefined && Number(b.expected_total) !== subtotal + deliveryFee) {
+    return res.status(409).json({ error: 'A loja mudou algum valor. Confira o novo total e envie de novo.' });
+  }
   if (paymentMethod === 'Dinheiro' && changeFor && !/sem/i.test(changeFor)) {
     const c = toCents(changeFor);
     if (Number.isNaN(c) || c === null) return res.status(400).json({ error: 'Troco inválido. Ex.: 100,00 ou "sem troco".' });
@@ -686,7 +720,7 @@ app.post('/api/public/restaurants/:slug/orders', orderLimit, async (req, res) =>
 app.get('/api/public/restaurants', async (req, res) => {
   // HIDE_DEMO_STORES=1 esconde as lojas de exemplo da vitrine (continuam abrindo pelo link)
   const sql = process.env.HIDE_DEMO_STORES === '1' ? 'SELECT * FROM restaurants WHERE COALESCE(is_demo, 0) = 0' : 'SELECT * FROM restaurants';
-  const rows = (await all(sql)).map(publicRestaurant);
+  const stores = await all(sql);
   const promoCount = await all(`SELECT restaurant_id, COUNT(*)::int AS n FROM products
     WHERE promo_price IS NOT NULL AND available = 1 GROUP BY restaurant_id`);
   const promos = Object.fromEntries(promoCount.map((x) => [x.restaurant_id, x.n]));
@@ -696,6 +730,8 @@ app.get('/api/public/restaurants', async (req, res) => {
     WHERE f.available = 1 AND r.pizza_enabled = 1`);
   const dishes = {};
   for (const d of dishRows) (dishes[d.restaurant_id] ||= []).push(d.name);
+  // só aparece na vitrine quem já pode vender: tem WhatsApp e algum item no cardápio
+  const rows = stores.map(publicRestaurant).filter((r) => r.is_demo || (phoneDigits(r.phone) && dishes[r.id]));
   rows.forEach((r) => { r.promo_count = promos[r.id] || 0; r.dishes = (dishes[r.id] || []).slice(0, 80); });
   // abertos primeiro — essa é a ideia central da plataforma
   rows.sort((a, b) => (b.is_open - a.is_open) || (b.promo_count - a.promo_count) || a.name.localeCompare(b.name));
@@ -713,8 +749,10 @@ app.get('/api/public/restaurants/:slug', async (req, res) => {
     r.pizza_enabled ? all('SELECT * FROM pizza_flavors WHERE restaurant_id = $1 AND available = 1 ORDER BY position, id', [r.id]) : [],
   ]);
   res.setHeader('Cache-Control', 'no-store');
+  const restaurant = publicRestaurant(r);
+  if (!r.is_demo && !phoneDigits(r.phone)) Object.assign(restaurant, { is_open: false, closes_in: null, status_text: 'Ainda não está recebendo pedidos' });
   res.json({
-    restaurant: publicRestaurant(r),
+    restaurant,
     categories,
     products: products.map(mapProduct),
     pizza: { enabled: !!r.pizza_enabled, pricing: 'max', sizes, flavors: flavors.map(mapFlavor) },

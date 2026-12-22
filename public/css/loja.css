@@ -235,3 +235,7 @@ body { background: #fff; }
 .pz-cat-title small { font-weight: 500; color: var(--muted); }
 .pz-f-price { display: flex; flex-direction: column; align-items: flex-end; }
 .bag-gone { color: var(--brand); font-weight: 600; }
+
+/* rodada 3: WhatsApp como próximo passo do pedido */
+.btn-wa { background: #128c4a; color: #fff; padding: 14px; font-size: 16px; margin-top: 16px; }
+.btn-wa:hover { background: #0e743d; }
